@@ -3,40 +3,70 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Neon Ruch – Gra na Kamerę (MediaPipe)</title>
+    <title>Owocowy Miecz – Gra dla Rodzeństwa (Kamera AI)</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='52'%3E%F0%9F%8D%89%3C/text%3E%3C/svg%3E">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Czcionka Inter + Orbitron dla klimatu arcade -->
+    <!-- Zaokrąglone, przyjazne czcionki z polskimi znakami (latin-ext) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
     <style>
         body {
-            font-family: 'Inter', sans-serif;
-            background-color: #020617;
+            font-family: 'Nunito', sans-serif;
+            background-color: #0b1120;
             color: #f8fafc;
             overflow: hidden;
             touch-action: none;
             user-select: none;
             -webkit-user-select: none;
         }
-        .font-arcade {
-            font-family: 'Orbitron', sans-serif;
+        .font-fun {
+            font-family: 'Fredoka', 'Nunito', sans-serif;
         }
-        .neon-text-cyan {
-            text-shadow: 0 0 10px rgba(34, 211, 238, 0.8), 0 0 25px rgba(34, 211, 238, 0.5);
+        .title-glow {
+            text-shadow: 0 3px 0 rgba(15, 23, 42, 0.9), 0 0 22px rgba(251, 191, 36, 0.55), 0 0 42px rgba(56, 189, 248, 0.35);
         }
-        .neon-text-pink {
-            text-shadow: 0 0 10px rgba(232, 121, 249, 0.8), 0 0 25px rgba(232, 121, 249, 0.5);
+        .card-glow {
+            box-shadow: 0 18px 50px rgba(2, 6, 23, 0.65), 0 0 28px rgba(56, 189, 248, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.14);
         }
-        .neon-box {
-            box-shadow: 0 0 20px rgba(34, 211, 238, 0.25), inset 0 0 15px rgba(34, 211, 238, 0.1);
+        .btn-bouncy {
+            transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
         }
-        .btn-arcade {
-            transition: transform 0.12s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+        .btn-bouncy:hover:not(:disabled) {
+            transform: translateY(-1px) scale(1.02);
         }
-        .btn-arcade:active {
+        .btn-bouncy:active:not(:disabled) {
             transform: scale(0.95);
+        }
+        .color-swatch {
+            transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+        }
+        .color-swatch.selected {
+            transform: scale(1.18);
+            box-shadow: 0 0 0 3px #ffffff, 0 0 16px var(--swatch-color, #22d3ee);
+        }
+        .pill-active {
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.35), rgba(244, 114, 182, 0.32));
+            border-color: #fde047;
+            color: #fef9c3;
+            box-shadow: 0 0 14px rgba(253, 224, 71, 0.28);
+        }
+        @keyframes starPop {
+            0% { transform: scale(0.2) rotate(-25deg); opacity: 0; }
+            65% { transform: scale(1.2) rotate(8deg); opacity: 1; }
+            100% { transform: scale(1) rotate(0deg); opacity: 1; }
+        }
+        .star-pop {
+            animation: starPop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+            opacity: 0;
+        }
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-5px); }
+        }
+        .float-slow {
+            animation: floatSlow 2.6s ease-in-out infinite;
         }
         canvas {
             display: block;
@@ -54,172 +84,304 @@
     <canvas id="gameCanvas" class="fixed inset-0 w-full h-full z-0"></canvas>
 
     <!-- Górny pasek HUD -->
-    <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-5 pointer-events-none flex flex-wrap items-start justify-between gap-3">
-        <!-- Statystyki gry -->
-        <div class="flex flex-wrap items-center gap-2 sm:gap-4 pointer-events-auto">
-            <div class="bg-slate-900/80 backdrop-blur-md border border-cyan-400/40 rounded-2xl px-3.5 py-2 shadow-lg">
-                <div class="text-[10px] sm:text-xs uppercase tracking-wider text-cyan-300 font-semibold">Punkty</div>
-                <div id="hudScore" class="font-arcade text-xl sm:text-3xl font-black text-white neon-text-cyan">0</div>
+    <header class="fixed top-0 left-0 right-0 z-20 p-2.5 sm:p-4 pointer-events-none flex flex-wrap items-start justify-between gap-2">
+        <!-- Statystyki drużyny (współpraca) + status mieczy P1/P2 -->
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2.5 pointer-events-auto">
+            <div class="bg-slate-900/75 backdrop-blur-md border-2 border-cyan-400/50 rounded-2xl px-3 py-1.5 shadow-lg">
+                <div class="text-[10px] uppercase tracking-wider text-cyan-200 font-extrabold leading-tight">Punkty</div>
+                <div id="hudScore" class="font-fun text-xl sm:text-3xl font-bold text-white leading-tight">0</div>
             </div>
 
-            <div class="bg-slate-900/80 backdrop-blur-md border border-amber-400/40 rounded-2xl px-3.5 py-2 shadow-lg">
-                <div class="text-[10px] sm:text-xs uppercase tracking-wider text-amber-300 font-semibold">Czas</div>
-                <div id="hudTime" class="font-arcade text-xl sm:text-3xl font-black text-amber-300">60</div>
+            <div class="bg-slate-900/75 backdrop-blur-md border-2 border-emerald-400/50 rounded-2xl px-3 py-1.5 shadow-lg">
+                <div class="text-[10px] uppercase tracking-wider text-emerald-200 font-extrabold leading-tight">Owoce</div>
+                <div id="hudFruits" class="font-fun text-xl sm:text-3xl font-bold text-emerald-300 leading-tight">0</div>
             </div>
 
-            <div id="comboBox" class="bg-slate-900/80 backdrop-blur-md border border-fuchsia-400/40 rounded-2xl px-3.5 py-2 shadow-lg transition-transform duration-150">
-                <div class="text-[10px] sm:text-xs uppercase tracking-wider text-fuchsia-300 font-semibold">Combo</div>
-                <div id="hudCombo" class="font-arcade text-xl sm:text-3xl font-black text-fuchsia-300 neon-text-pink">x1</div>
+            <div id="timeBox" class="bg-slate-900/75 backdrop-blur-md border-2 border-amber-400/50 rounded-2xl px-3 py-1.5 shadow-lg">
+                <div class="text-[10px] uppercase tracking-wider text-amber-200 font-extrabold leading-tight">Czas</div>
+                <div id="hudTime" class="font-fun text-xl sm:text-3xl font-bold text-amber-300 leading-tight">60</div>
             </div>
 
-            <div class="hidden sm:block bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-2xl px-3.5 py-2 shadow-lg">
-                <div class="text-[10px] sm:text-xs uppercase tracking-wider text-slate-400 font-semibold">Rekord</div>
-                <div id="hudBest" class="font-arcade text-xl sm:text-3xl font-black text-slate-200">0</div>
+            <button id="btnEndEndless" title="Zakończ zabawę i zobacz gwiazdki" class="hidden btn-bouncy bg-amber-500/90 hover:bg-amber-400 border-2 border-amber-200 text-slate-950 rounded-2xl px-3 py-2 text-xs sm:text-sm font-fun font-bold flex items-center gap-1 shadow-lg">
+                <span>🏁</span>
+                <span>Zakończ</span>
+            </button>
+
+            <div id="comboBox" class="bg-slate-900/75 backdrop-blur-md border-2 border-fuchsia-400/50 rounded-2xl px-3 py-1.5 shadow-lg transition-transform duration-150">
+                <div class="text-[10px] uppercase tracking-wider text-fuchsia-200 font-extrabold leading-tight">Combo</div>
+                <div id="hudCombo" class="font-fun text-xl sm:text-3xl font-bold text-fuchsia-300 leading-tight">x1</div>
+            </div>
+
+            <!-- Dyskretne wskaźniki mieczy P1 i P2 (bez rywalizacji punktowej) -->
+            <div class="hidden sm:flex items-center gap-1.5 bg-slate-900/65 backdrop-blur-md border border-white/20 rounded-2xl px-2.5 py-2 shadow-lg">
+                <div id="p1Badge" class="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-extrabold border border-white/20 opacity-45 transition-all duration-200">
+                    <span id="p1BadgeDot" class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+                    <span>⚔️ G1</span>
+                </div>
+                <div id="p2Badge" class="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-extrabold border border-white/20 opacity-45 transition-all duration-200">
+                    <span id="p2BadgeDot" class="w-2.5 h-2.5 rounded-full bg-pink-400"></span>
+                    <span>⚔️ G2</span>
+                </div>
             </div>
         </div>
 
-        <!-- Przyciski sterowania (Wybór obiektywu, Następna kamera, Lustro, Dźwięk, Pełny ekran, Restart) -->
-        <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
-            <select id="cameraSelect" title="Wybierz obiektyw kamery" class="bg-slate-900/85 hover:bg-slate-800 backdrop-blur-md border border-cyan-500/50 text-slate-100 rounded-xl px-2.5 py-2.5 text-xs sm:text-sm font-semibold shadow-lg max-w-[155px] sm:max-w-[210px] truncate outline-none focus:border-cyan-400">
+        <!-- Przyciski sterowania (Kamera, Następna, Lustro, Dźwięk, Pełny ekran, Restart) -->
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 pointer-events-auto">
+            <select id="cameraSelect" title="Wybierz obiektyw kamery" class="bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-cyan-400/50 text-slate-100 rounded-xl px-2 py-2 text-xs sm:text-sm font-bold shadow-lg max-w-[140px] sm:max-w-[195px] truncate outline-none focus:border-amber-300">
                 <option value="">Ładowanie kamer...</option>
             </select>
 
-            <button id="btnCamera" title="Przełącz na kolejny obiektyw" class="btn-arcade bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-slate-600 text-slate-100 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-lg">
+            <button id="btnCamera" title="Przełącz na kolejny obiektyw" class="btn-bouncy bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-slate-600 text-slate-100 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-bold flex items-center gap-1 shadow-lg">
                 <span>📷</span>
-                <span class="hidden md:inline">Następna</span>
+                <span class="hidden lg:inline">Następna</span>
             </button>
 
-            <button id="btnMirror" title="Tryb lustrzany" class="btn-arcade bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-slate-600 text-slate-200 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-lg">
+            <button id="btnMirror" title="Tryb lustrzany" class="btn-bouncy bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-slate-600 text-slate-200 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-bold flex items-center gap-1 shadow-lg">
                 <span>🪞</span>
-                <span id="mirrorLabel" class="hidden sm:inline">Lustro: WYŁ</span>
+                <span id="mirrorLabel" class="hidden md:inline">Lustro: WYŁ</span>
             </button>
 
-            <button id="btnSound" title="Dźwięk" class="btn-arcade bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-slate-600 text-slate-100 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold shadow-lg">
+            <button id="btnSound" title="Dźwięk" class="btn-bouncy bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-slate-600 text-slate-100 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-bold shadow-lg">
                 🔊
             </button>
 
-            <button id="btnFullscreen" title="Pełny ekran (idealne na TV / DeX)" class="btn-arcade bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-slate-600 text-slate-100 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold shadow-lg">
+            <button id="btnFullscreen" title="Pełny ekran (idealne na TV / DeX)" class="btn-bouncy bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-slate-600 text-slate-100 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-bold shadow-lg">
                 ⛶
             </button>
 
-            <button id="btnHudRestart" title="Restart rundy" class="btn-arcade bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-fuchsia-500/50 text-fuchsia-200 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold shadow-lg">
+            <button id="btnHudRestart" title="Restart rundy" class="btn-bouncy bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-fuchsia-400/50 text-fuchsia-200 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-bold shadow-lg">
                 🔄
             </button>
         </div>
     </header>
 
     <!-- Status śledzenia w prawym dolnym rogu -->
-    <div id="trackingBadge" class="fixed bottom-3 right-3 z-20 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-full px-3.5 py-1.5 text-xs font-semibold text-slate-300 flex items-center gap-2 pointer-events-none">
+    <div id="trackingBadge" class="fixed bottom-2.5 right-2.5 z-20 bg-slate-900/80 backdrop-blur-md border border-white/20 rounded-full px-3.5 py-1.5 text-xs font-bold text-slate-200 flex items-center gap-2 pointer-events-none shadow-lg">
         <span id="trackingDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
         <span id="trackingText">Ładowanie AI...</span>
     </div>
 
-    <!-- Ekran Startowy / Ładowania -->
-    <div id="startOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm overflow-y-auto">
-        <div class="w-full max-w-lg bg-slate-900/90 border-2 border-cyan-400/50 rounded-3xl p-6 sm:p-8 text-center neon-box my-auto">
-            <div class="inline-block px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 text-xs font-bold uppercase tracking-widest mb-3">
-                Do 2 graczy (4 dłonie) • Samsung DeX / TV
-            </div>
-            <h1 class="font-arcade text-4xl sm:text-5xl font-black text-white neon-text-cyan mb-2">
-                NEON RUCH
-            </h1>
-            <p class="text-slate-300 text-sm sm:text-base mb-5">
-                Zbijaj świecące cele machając dłońmi przed kamerą!
-            </p>
+    <!-- Podpowiedź gestu na dole po lewej w trakcie gry (gdy brak wykrytych dłoni) -->
+    <div id="gestureHint" class="hidden fixed bottom-2.5 left-2.5 z-20 bg-slate-900/75 backdrop-blur-md border border-amber-300/40 rounded-full px-3.5 py-1.5 text-xs font-bold text-amber-200 pointer-events-none shadow-lg">
+        🙌 Złącz obie dłonie razem, aby pojawił się miecz!
+    </div>
 
-            <!-- Legenda celów -->
-            <div class="grid grid-cols-3 gap-2 sm:gap-3 mb-5 text-xs sm:text-sm">
-                <div class="bg-slate-800/80 border border-cyan-500/30 rounded-2xl p-3">
-                    <div class="w-7 h-7 mx-auto mb-1.5 rounded-full bg-gradient-to-tr from-cyan-400 to-fuchsia-500 shadow-[0_0_12px_#22d3ee]"></div>
-                    <div class="font-bold text-cyan-300">+10 pkt</div>
-                    <div class="text-slate-400 text-[11px]">Zwykły cel</div>
+    <!-- Ekran Startowy / Ustawień (półprzezroczysty, aby było widać kamerę i test mieczy) -->
+    <div id="startOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/45 overflow-y-auto">
+        <div class="w-full max-w-xl bg-slate-900/82 backdrop-blur-md border-2 border-cyan-300/50 rounded-3xl p-4 sm:p-5 text-center card-glow my-auto">
+            <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-[11px] sm:text-xs font-extrabold tracking-wide mb-1.5">
+                <span>Do 2 graczy</span>
+                <span>•</span>
+                <span>Złączone dłonie</span>
+                <span>•</span>
+                <span>Dla rodzeństwa</span>
+            </div>
+
+            <h1 class="font-fun text-3xl sm:text-4xl font-bold text-white title-glow tracking-wide mb-1.5 flex items-center justify-center gap-2">
+                <span class="float-slow inline-block">🍉</span>
+                <span>OWOCOWY MIECZ</span>
+                <span class="float-slow inline-block" style="animation-delay: 0.4s">⚔️</span>
+            </h1>
+
+            <!-- Krótka instrukcja obrazkowa -->
+            <div class="mb-3 px-3 py-1.5 rounded-2xl bg-sky-500/15 border border-sky-300/35 text-sky-100 text-xs sm:text-sm font-bold">
+                🙌 Złącz obie dłonie razem — w dłoniach pojawi się krótki miecz! Przecinaj owoce!
+            </div>
+
+            <!-- Wybór kolorów mieczy dla rodzeństwa -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2.5 text-left">
+                <div class="bg-slate-800/75 border border-white/15 rounded-2xl p-2.5">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="font-fun text-sm font-bold text-white">Gracz 1 (Lewa)</span>
+                        <span id="p1ColorName" class="text-[11px] font-extrabold text-cyan-300">Błękitny</span>
+                    </div>
+                    <div id="p1ColorPicker" class="flex items-center justify-between gap-1.5"></div>
                 </div>
-                <div class="bg-slate-800/80 border border-amber-400/40 rounded-2xl p-3">
-                    <div class="w-7 h-7 mx-auto mb-1.5 rounded-full bg-gradient-to-tr from-amber-300 to-yellow-500 shadow-[0_0_12px_#fbbf24]"></div>
-                    <div class="font-bold text-amber-300">+30 pkt</div>
-                    <div class="text-slate-400 text-[11px]">Szybki bonus</div>
+
+                <div class="bg-slate-800/75 border border-white/15 rounded-2xl p-2.5">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="font-fun text-sm font-bold text-white">Gracz 2 (Prawa)</span>
+                        <span id="p2ColorName" class="text-[11px] font-extrabold text-pink-300">Różowy</span>
+                    </div>
+                    <div id="p2ColorPicker" class="flex items-center justify-between gap-1.5"></div>
                 </div>
-                <div class="bg-slate-800/80 border border-rose-500/40 rounded-2xl p-3">
-                    <div class="w-7 h-7 mx-auto mb-1.5 rounded-full bg-gradient-to-tr from-rose-600 to-red-500 shadow-[0_0_12px_#f43f5e] flex items-center justify-center text-xs">💣</div>
-                    <div class="font-bold text-rose-400">-20 pkt</div>
-                    <div class="text-slate-400 text-[11px]">Unikaj bomby!</div>
+            </div>
+
+            <!-- Wybór poziomu trudności i czasu -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
+                <div class="bg-slate-800/70 border border-white/15 rounded-2xl p-2">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-300 font-extrabold mb-1.5">Poziom</div>
+                    <div id="difficultyPicker" class="grid grid-cols-3 gap-1">
+                        <button type="button" data-diff="easy" class="btn-bouncy flex flex-col items-center justify-center gap-0.5 rounded-xl border border-white/20 bg-slate-900/70 py-1.5 px-1 text-[11px] font-extrabold text-slate-200 leading-tight"><span class="text-sm leading-none">🐣</span><span>Maluch</span></button>
+                        <button type="button" data-diff="normal" class="btn-bouncy flex flex-col items-center justify-center gap-0.5 rounded-xl border border-white/20 bg-slate-900/70 py-1.5 px-1 text-[11px] font-extrabold text-slate-200 leading-tight"><span class="text-sm leading-none">⚔️</span><span>Rodzeństwo</span></button>
+                        <button type="button" data-diff="challenge" class="btn-bouncy flex flex-col items-center justify-center gap-0.5 rounded-xl border border-white/20 bg-slate-900/70 py-1.5 px-1 text-[11px] font-extrabold text-slate-200 leading-tight"><span class="text-sm leading-none">💣</span><span>Wyzwanie</span></button>
+                    </div>
+                </div>
+
+                <div class="bg-slate-800/70 border border-white/15 rounded-2xl p-2">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-300 font-extrabold mb-1.5">Czas rundy</div>
+                    <div id="durationPicker" class="grid grid-cols-3 gap-1">
+                        <button type="button" data-dur="60" class="btn-bouncy flex flex-col items-center justify-center gap-0.5 rounded-xl border border-white/20 bg-slate-900/70 py-1.5 px-1 text-[11px] font-extrabold text-slate-200 leading-tight"><span class="text-sm leading-none">⏱️</span><span>60 s</span></button>
+                        <button type="button" data-dur="90" class="btn-bouncy flex flex-col items-center justify-center gap-0.5 rounded-xl border border-white/20 bg-slate-900/70 py-1.5 px-1 text-[11px] font-extrabold text-slate-200 leading-tight"><span class="text-sm leading-none">⏳</span><span>90 s</span></button>
+                        <button type="button" data-dur="0" class="btn-bouncy flex flex-col items-center justify-center gap-0.5 rounded-xl border border-white/20 bg-slate-900/70 py-1.5 px-1 text-[11px] font-extrabold text-slate-200 leading-tight"><span class="text-sm leading-none">∞</span><span>Zabawa</span></button>
+                    </div>
                 </div>
             </div>
 
             <!-- Ramka diagnostyczna błędów (ukryta domyślnie) -->
-            <div id="errorBox" class="hidden mb-5 p-3.5 rounded-2xl bg-rose-950/85 border border-rose-500/70 text-rose-200 text-xs sm:text-sm text-left">
-                <div class="font-bold text-rose-300 mb-1 flex items-center gap-1.5">
+            <div id="errorBox" class="hidden mb-2.5 p-2.5 rounded-2xl bg-rose-950/90 border border-rose-400/70 text-rose-100 text-xs text-left">
+                <div class="font-bold text-rose-200 mb-1 flex items-center gap-1.5">
                     <span>⚠️</span>
                     <span id="errorTitle">Diagnostyka / Problem z uruchomieniem</span>
                 </div>
-                <div id="errorText" class="font-mono text-[11px] sm:text-xs break-words bg-slate-950/60 rounded-xl p-2.5 border border-rose-500/30 text-rose-100"></div>
-                <div class="mt-2.5 text-amber-300 font-semibold text-xs">
-                    💡 Tryb awaryjny aktywny: możesz grać myszką lub dotykiem ekranu!
+                <div id="errorText" class="font-mono text-[11px] break-words bg-slate-950/60 rounded-xl p-1.5 border border-rose-400/30 text-rose-100"></div>
+                <div class="mt-1.5 text-amber-200 font-bold text-xs">
+                    💡 Tryb awaryjny aktywny: możesz przecinać owoce myszką lub palcem!
                 </div>
-                <button id="btnRetryCpu" class="hidden mt-3 btn-arcade w-full py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/70 text-amber-200 font-bold text-xs sm:text-sm">
+                <button id="btnRetryCpu" type="button" class="hidden mt-2 btn-bouncy w-full py-1.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-300/70 text-amber-100 font-extrabold text-xs">
                     🔄 Ponów AI (CPU)
                 </button>
             </div>
 
             <!-- Status ładowania -->
-            <div id="loadingStatus" class="mb-5 flex items-center justify-center gap-2.5 text-cyan-300 text-sm font-semibold">
-                <svg class="animate-spin h-5 w-5 text-cyan-400 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <div id="loadingStatus" class="mb-2.5 flex items-center justify-center gap-2 text-cyan-200 text-sm font-bold">
+                <svg class="animate-spin h-5 w-5 text-cyan-300 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
                 </svg>
                 <span id="loadingText">1/3 Ładowanie biblioteki...</span>
             </div>
 
-            <button id="btnStart" disabled class="btn-arcade w-full py-4 rounded-2xl font-arcade text-lg sm:text-2xl font-black tracking-wider bg-gradient-to-r from-cyan-500 to-fuchsia-500 text-white shadow-[0_0_25px_rgba(34,211,238,0.5)] disabled:opacity-40 disabled:cursor-not-allowed">
-                START GRY
+            <button id="btnStart" disabled class="btn-bouncy w-full py-3 sm:py-3.5 rounded-2xl font-fun text-lg sm:text-2xl font-bold tracking-wide bg-gradient-to-r from-amber-400 via-pink-500 to-cyan-400 text-slate-950 shadow-[0_6px_24px_rgba(244,114,182,0.45)] disabled:opacity-45 disabled:cursor-not-allowed">
+                START GRY! ⚔️
             </button>
 
-            <div class="mt-4 text-xs text-slate-400">
-                Twój rekord: <span id="startBest" class="text-white font-bold">0</span> pkt
+            <div class="mt-2 flex items-center justify-center gap-3 text-xs text-slate-300 font-bold">
+                <span>🏆 Rekord drużyny: <span id="startBest" class="text-amber-300">0</span> pkt</span>
+                <span class="opacity-40">•</span>
+                <span id="startModeNote" class="text-emerald-300">Bez bomb!</span>
             </div>
         </div>
     </div>
 
-    <!-- Ekran Końca Gry (Game Over) -->
-    <div id="gameOverOverlay" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
-        <div class="w-full max-w-md bg-slate-900/95 border-2 border-fuchsia-400/60 rounded-3xl p-6 sm:p-8 text-center neon-box">
-            <div class="text-xs font-bold uppercase tracking-widest text-fuchsia-300 mb-1">Koniec czasu!</div>
-            <h2 class="font-arcade text-3xl sm:text-4xl font-black text-white neon-text-pink mb-5">WYNIK RUNDY</h2>
+    <!-- Ekran Świętowania (Koniec rundy) -->
+    <div id="gameOverOverlay" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-sm">
+        <div class="w-full max-w-lg bg-slate-900/90 border-2 border-amber-300/70 rounded-3xl p-6 text-center card-glow">
+            <!-- Animowane gwiazdki -->
+            <div id="starRow" class="flex items-center justify-center gap-2 text-5xl sm:text-6xl mb-2 h-16"></div>
 
-            <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-5 mb-5">
-                <div class="text-xs uppercase tracking-wider text-slate-400 mb-1">Zdobyte punkty</div>
-                <div id="finalScore" class="font-arcade text-5xl font-black text-cyan-300 neon-text-cyan mb-2">0</div>
-                <div id="newRecordBadge" class="hidden inline-block px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400 text-amber-300 text-xs font-bold animate-bounce">
-                    🏆 NOWY REKORD!
+            <div class="text-xs font-extrabold uppercase tracking-widest text-amber-300 mb-0.5">Koniec rundy!</div>
+            <h2 class="font-fun text-3xl sm:text-4xl font-bold text-white title-glow mb-4">
+                BRAWO! SUPER DRUŻYNA!
+            </h2>
+
+            <div class="bg-slate-800/80 border border-amber-300/30 rounded-2xl p-4 mb-4">
+                <div class="text-xs uppercase tracking-wider text-slate-300 font-extrabold mb-0.5">Wspólny wynik</div>
+                <div id="finalScore" class="font-fun text-5xl font-bold text-amber-300 mb-1.5">0</div>
+                <div id="newRecordBadge" class="hidden inline-block px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300 text-amber-200 text-xs font-extrabold animate-bounce">
+                    🏆 NOWY REKORD DRUŻYNY!
                 </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-3 mb-6 text-sm">
-                <div class="bg-slate-800/60 rounded-2xl p-3 border border-slate-700/80">
-                    <div class="text-xs text-slate-400">Trafione cele</div>
-                    <div id="finalHits" class="font-arcade text-xl font-bold text-white">0</div>
+            <div class="grid grid-cols-2 gap-3 mb-5 text-sm">
+                <div class="bg-slate-800/70 rounded-2xl p-3 border border-emerald-400/30">
+                    <div class="text-xs text-emerald-200 font-bold">Przecięte owoce</div>
+                    <div id="finalFruits" class="font-fun text-2xl font-bold text-white">0</div>
                 </div>
-                <div class="bg-slate-800/60 rounded-2xl p-3 border border-slate-700/80">
-                    <div class="text-xs text-slate-400">Maks. Combo</div>
-                    <div id="finalMaxCombo" class="font-arcade text-xl font-bold text-fuchsia-300">x1</div>
+                <div class="bg-slate-800/70 rounded-2xl p-3 border border-fuchsia-400/30">
+                    <div class="text-xs text-fuchsia-200 font-bold">Największe Combo</div>
+                    <div id="finalMaxCombo" class="font-fun text-2xl font-bold text-fuchsia-300">x1</div>
                 </div>
             </div>
 
-            <button id="btnRestart" class="btn-arcade w-full py-4 rounded-2xl font-arcade text-xl font-black tracking-wider bg-gradient-to-r from-cyan-500 to-fuchsia-500 text-white shadow-[0_0_25px_rgba(232,121,249,0.5)]">
-                ZAGRAJ PONOWNIE
-            </button>
+            <div class="flex flex-col sm:flex-row gap-2.5">
+                <button id="btnRestart" class="btn-bouncy flex-1 px-4 py-3.5 rounded-2xl font-fun text-base sm:text-lg font-bold whitespace-nowrap bg-gradient-to-r from-amber-400 via-pink-500 to-cyan-400 text-slate-950 shadow-[0_6px_22px_rgba(244,114,182,0.4)]">
+                    ZAGRAJ PONOWNIE! ⚔️
+                </button>
+                <button id="btnSettings" class="btn-bouncy sm:w-36 shrink-0 px-3 py-3.5 rounded-2xl font-fun text-base font-bold bg-slate-800 hover:bg-slate-700 border border-white/25 text-white">
+                    ⚙️ Ustawienia
+                </button>
+            </div>
         </div>
     </div>
 
     <!-- Główny skrypt gry z odporną inicjalizacją MediaPipe -->
     <script type="module">
         // ==========================================
-        // 1. STAŁE KONFIGURACYJNE MEDIAPIPE
+        // 1. STAŁE KONFIGURACYJNE MEDIAPIPE I GRY
         // ==========================================
         const MP_BUNDLE_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
         const MP_WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
         const MP_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
-        const STAGE_TIMEOUT_MS = 12000; // 12 sekund na każdy etap
+        const STAGE_TIMEOUT_MS = 12000;
+
+        const SWORD_PALETTE = [
+            { hex: "#22d3ee", name: "Błękitny" },
+            { hex: "#f472b6", name: "Różowy" },
+            { hex: "#4ade80", name: "Zielony" },
+            { hex: "#fbbf24", name: "Złoty" },
+            { hex: "#fb923c", name: "Pomarańczowy" }
+        ];
+
+        const DIFFICULTY_CONFIG = {
+            easy: {
+                label: "Maluch",
+                fruitScale: 1.18,
+                gravity: 420,
+                spawnMin: 1.25,
+                spawnMax: 1.9,
+                maxFruits: 4,
+                hitPad: 22,
+                allowBombs: false,
+                bombChance: 0,
+                goldenChance: 0.12,
+                apexMin: 0.30,
+                apexMax: 0.62,
+                note: "Duże, wolne owoce • Bez bomb!"
+            },
+            normal: {
+                label: "Rodzeństwo",
+                fruitScale: 1.05,
+                gravity: 510,
+                spawnMin: 0.85,
+                spawnMax: 1.45,
+                maxFruits: 6,
+                hitPad: 17,
+                allowBombs: false,
+                bombChance: 0,
+                goldenChance: 0.10,
+                apexMin: 0.22,
+                apexMax: 0.64,
+                note: "Idealne dla 4 i 6 lat • Bez bomb!"
+            },
+            challenge: {
+                label: "Wyzwanie",
+                fruitScale: 0.96,
+                gravity: 610,
+                spawnMin: 0.62,
+                spawnMax: 1.15,
+                maxFruits: 7,
+                hitPad: 14,
+                allowBombs: true,
+                bombChance: 0.13,
+                goldenChance: 0.10,
+                apexMin: 0.18,
+                apexMax: 0.62,
+                note: "Szybsze owoce • Uwaga na bomby!"
+            }
+        };
+
+        const FRUIT_TYPES = [
+            { id: "watermelon", label: "Arbuz", points: 10, juice: "#fb7185", radiusFactor: 1.06, weight: 20 },
+            { id: "orange", label: "Pomarańcza", points: 10, juice: "#fb923c", radiusFactor: 0.96, weight: 20 },
+            { id: "strawberry", label: "Truskawka", points: 15, juice: "#f43f5e", radiusFactor: 0.90, weight: 18 },
+            { id: "apple", label: "Jabłko", points: 10, juice: "#fca5a5", radiusFactor: 0.95, weight: 20 },
+            { id: "kiwi", label: "Kiwi", points: 15, juice: "#84cc16", radiusFactor: 0.92, weight: 16 },
+            { id: "banana", label: "Banan", points: 15, juice: "#fde047", radiusFactor: 1.02, weight: 16 }
+        ];
+
+        const COMBO_CALLOUTS = ["SUPER!", "WOW!", "MEGA!", "EKSTRA!", "BRAWO!"];
+        const CONFETTI_COLORS = ["#fbbf24", "#f472b6", "#22d3ee", "#4ade80", "#fb923c", "#a78bfa", "#ffffff"];
 
         // ==========================================
         // 2. ELEMENTY DOM I STAN APLIKACJI
@@ -229,10 +391,15 @@
         const ctx = canvas.getContext("2d");
 
         const hudScore = document.getElementById("hudScore");
+        const hudFruits = document.getElementById("hudFruits");
         const hudTime = document.getElementById("hudTime");
         const hudCombo = document.getElementById("hudCombo");
-        const hudBest = document.getElementById("hudBest");
         const comboBox = document.getElementById("comboBox");
+        const btnEndEndless = document.getElementById("btnEndEndless");
+        const p1Badge = document.getElementById("p1Badge");
+        const p2Badge = document.getElementById("p2Badge");
+        const p1BadgeDot = document.getElementById("p1BadgeDot");
+        const p2BadgeDot = document.getElementById("p2BadgeDot");
 
         const startOverlay = document.getElementById("startOverlay");
         const gameOverOverlay = document.getElementById("gameOverOverlay");
@@ -244,10 +411,20 @@
         const btnRetryCpu = document.getElementById("btnRetryCpu");
         const btnStart = document.getElementById("btnStart");
         const btnRestart = document.getElementById("btnRestart");
+        const btnSettings = document.getElementById("btnSettings");
         const startBest = document.getElementById("startBest");
+        const startModeNote = document.getElementById("startModeNote");
 
+        const p1ColorPicker = document.getElementById("p1ColorPicker");
+        const p2ColorPicker = document.getElementById("p2ColorPicker");
+        const p1ColorName = document.getElementById("p1ColorName");
+        const p2ColorName = document.getElementById("p2ColorName");
+        const difficultyPicker = document.getElementById("difficultyPicker");
+        const durationPicker = document.getElementById("durationPicker");
+
+        const starRow = document.getElementById("starRow");
         const finalScore = document.getElementById("finalScore");
-        const finalHits = document.getElementById("finalHits");
+        const finalFruits = document.getElementById("finalFruits");
         const finalMaxCombo = document.getElementById("finalMaxCombo");
         const newRecordBadge = document.getElementById("newRecordBadge");
 
@@ -261,41 +438,94 @@
 
         const trackingDot = document.getElementById("trackingDot");
         const trackingText = document.getElementById("trackingText");
+        const gestureHint = document.getElementById("gestureHint");
 
         // Stan kamery i MediaPipe
         let handLandmarker = null;
         let mpDelegateUsed = "";
         let videoDevices = [];
         let selectedDeviceId = localStorage.getItem("neonRuchDeviceId") || "";
-        let facingMode = "environment"; // domyślnie kamera tylna
+        let facingMode = "environment";
         const savedMirror = localStorage.getItem("neonRuchMirror");
         let mirrorMode = savedMirror !== null ? savedMirror === "true" : false;
         let soundEnabled = true;
         let cameraActive = false;
         let lastVideoTime = -1;
+        let latestCameraGrips = []; // Utrzymywane między klatkami 60fps, aby miecze nie migały!
+
+        // Ustawienia graczy (zapisywane w localStorage)
+        let p1Color = localStorage.getItem("neonRuchP1Color") || "#22d3ee";
+        let p2Color = localStorage.getItem("neonRuchP2Color") || "#f472b6";
+        let difficulty = localStorage.getItem("neonRuchDifficulty") || "normal";
+        if (!DIFFICULTY_CONFIG[difficulty]) difficulty = "normal";
+        const savedDur = parseInt(localStorage.getItem("neonRuchDuration") || "60", 10);
+        let roundDuration = [0, 60, 90].includes(savedDur) ? savedDur : 60;
 
         // Stan gry
-        const ROUND_DURATION = 60;
         let gameState = "MENU"; // MENU | PLAYING | GAMEOVER
         let score = 0;
         let highScore = parseInt(localStorage.getItem("neonRuchBest") || "0", 10) || 0;
-        let timeLeft = ROUND_DURATION;
+        let timeLeft = roundDuration;
         let combo = 0;
         let maxCombo = 1;
-        let totalHits = 0;
-        let spawnTimer = 0;
+        let totalFruits = 0;
+        let spawnTimer = 0.4;
+        let laneCursor = 0;
         let lastFrameTime = performance.now();
+        let lastTeamBonusTime = -10;
+        let lastFiestaTime = -10;
+        let screenShake = 0;
+        let ambientTimer = 0;
 
-        let targets = [];
+        let fruits = [];
+        let slicedHalves = [];
         let particles = [];
+        let slashes = [];
         let popups = [];
+        let confetti = [];
+        let ambientSparkles = [];
 
-        const HAND_COLORS = ["#22d3ee", "#e879f9", "#4ade80", "#fbbf24"];
-        let trackedHands = [];
-        const handTrails = [[], [], [], []];
-        const pointerHand = { active: false, x: 0, y: 0, trail: [] };
+        // Trwałe sloty mieczy dla rodzeństwa (0 = Gracz 1, 1 = Gracz 2)
+        function createSwordSlot(id, color) {
+            return {
+                id,
+                color,
+                active: false,
+                alpha: 0,
+                graceTimer: 0,
+                isClaspedTwoHands: false,
+                hiltX: 0,
+                hiltY: 0,
+                prevHiltX: 0,
+                prevHiltY: 0,
+                angle: -Math.PI / 2,
+                tipX: 0,
+                tipY: 0,
+                prevTipX: 0,
+                prevTipY: 0,
+                speed: 0,
+                swooshCooldown: 0,
+                trail: [],
+                lastSliceTime: -10,
+                initializedPos: false
+            };
+        }
 
-        hudBest.textContent = highScore;
+        const playerSwords = [
+            createSwordSlot(0, p1Color),
+            createSwordSlot(1, p2Color)
+        ];
+
+        // Stan kursora / dotyku (fallback mysz / ekran dotykowy)
+        const pointerState = {
+            active: false,
+            x: 0,
+            y: 0,
+            prevX: 0,
+            prevY: 0,
+            angle: -Math.PI * 0.35
+        };
+
         startBest.textContent = highScore;
 
         // ==========================================
@@ -308,8 +538,8 @@
             btnRetryCpu.classList.toggle("hidden", !allowRetryCpu);
             loadingStatus.classList.add("hidden");
             btnStart.disabled = false;
-            btnStart.textContent = "START GRY (tryb dotyk/mysz)";
-            trackingDot.className = "w-2.5 h-2.5 rounded-full bg-rose-500";
+            btnStart.textContent = "START GRY! (dotyk / mysz) ⚔️";
+            trackingDot.className = "w-2.5 h-2.5 rounded-full bg-rose-400";
             trackingText.textContent = "Tryb dotyk / mysz";
         }
 
@@ -337,7 +567,7 @@
         }
 
         // ==========================================
-        // 4. RESPONSYWNY CANVAS I SYNCHRONIZACJA UI
+        // 4. RESPONSYWNY CANVAS I UI USTAWIEŃ
         // ==========================================
         function resizeCanvas() {
             canvas.width = window.innerWidth;
@@ -346,36 +576,126 @@
         window.addEventListener("resize", resizeCanvas);
         resizeCanvas();
 
+        function getBladeMetrics() {
+            const minDim = Math.min(canvas.width, canvas.height);
+            // Dość krótki, poręczny miecz dla dzieci (4 i 6 lat)
+            const bladeLength = Math.max(85, Math.min(155, minDim * 0.19));
+            const hiltLength = bladeLength * 0.24;
+            const guardHalfWidth = bladeLength * 0.15;
+            const bladeWidth = Math.max(10, Math.min(16, bladeLength * 0.105));
+            return { bladeLength, hiltLength, guardHalfWidth, bladeWidth };
+        }
+
         function syncMirrorUI() {
             mirrorLabel.textContent = mirrorMode ? "Lustro: WŁ" : "Lustro: WYŁ";
-            btnMirror.classList.toggle("border-cyan-500/60", mirrorMode);
+            btnMirror.classList.toggle("border-cyan-400/70", mirrorMode);
             btnMirror.classList.toggle("bg-cyan-950/80", mirrorMode);
             btnMirror.classList.toggle("text-cyan-200", mirrorMode);
             btnMirror.classList.toggle("border-slate-600", !mirrorMode);
             btnMirror.classList.toggle("bg-slate-900/80", !mirrorMode);
             btnMirror.classList.toggle("text-slate-200", !mirrorMode);
         }
+
+        function getColorName(hex) {
+            const found = SWORD_PALETTE.find(c => c.hex === hex);
+            return found ? found.name : "Neonowy";
+        }
+
+        function renderColorPickers() {
+            const buildPicker = (container, currentColor, onSelect) => {
+                container.innerHTML = "";
+                SWORD_PALETTE.forEach(c => {
+                    const btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.title = c.name;
+                    btn.setAttribute("aria-label", c.name);
+                    btn.className = "color-swatch w-7 h-7 sm:w-8 sm:h-8 rounded-full border-2 border-white/40 cursor-pointer" +
+                        (c.hex === currentColor ? " selected" : "");
+                    btn.style.backgroundColor = c.hex;
+                    btn.style.setProperty("--swatch-color", c.hex);
+                    btn.addEventListener("click", () => {
+                        initAudio();
+                        playChime(523.25, 0.12, 0.12);
+                        onSelect(c.hex);
+                    });
+                    container.appendChild(btn);
+                });
+            };
+
+            buildPicker(p1ColorPicker, p1Color, (hex) => {
+                p1Color = hex;
+                playerSwords[0].color = hex;
+                localStorage.setItem("neonRuchP1Color", hex);
+                syncSettingsUI();
+            });
+
+            buildPicker(p2ColorPicker, p2Color, (hex) => {
+                p2Color = hex;
+                playerSwords[1].color = hex;
+                localStorage.setItem("neonRuchP2Color", hex);
+                syncSettingsUI();
+            });
+        }
+
+        function syncSettingsUI() {
+            playerSwords[0].color = p1Color;
+            playerSwords[1].color = p2Color;
+            p1ColorName.textContent = getColorName(p1Color);
+            p1ColorName.style.color = p1Color;
+            p2ColorName.textContent = getColorName(p2Color);
+            p2ColorName.style.color = p2Color;
+            p1BadgeDot.style.backgroundColor = p1Color;
+            p1BadgeDot.style.boxShadow = `0 0 8px ${p1Color}`;
+            p2BadgeDot.style.backgroundColor = p2Color;
+            p2BadgeDot.style.boxShadow = `0 0 8px ${p2Color}`;
+
+            renderColorPickers();
+
+            difficultyPicker.querySelectorAll("button[data-diff]").forEach(btn => {
+                btn.classList.toggle("pill-active", btn.dataset.diff === difficulty);
+            });
+            durationPicker.querySelectorAll("button[data-dur]").forEach(btn => {
+                btn.classList.toggle("pill-active", parseInt(btn.dataset.dur, 10) === roundDuration);
+            });
+
+            const cfg = DIFFICULTY_CONFIG[difficulty];
+            startModeNote.textContent = cfg.note;
+            startModeNote.className = cfg.allowBombs ? "text-rose-300" : "text-emerald-300";
+        }
+
         syncMirrorUI();
+        syncSettingsUI();
 
         // ==========================================
-        // 5. SYNTETYCZNE DŹWIĘKI (WEB AUDIO API)
+        // 5. RADOSNE DŹWIĘKI (WEB AUDIO API)
         // ==========================================
         let audioCtx = null;
+        let noiseBuffer = null;
 
         function initAudio() {
             if (!audioCtx) {
                 const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-                if (AudioContextClass) audioCtx = new AudioContextClass();
+                if (AudioContextClass) {
+                    audioCtx = new AudioContextClass();
+                    // Bufor szumu do świstu miecza
+                    const sampleRate = audioCtx.sampleRate;
+                    const length = Math.floor(sampleRate * 0.25);
+                    noiseBuffer = audioCtx.createBuffer(1, length, sampleRate);
+                    const data = noiseBuffer.getChannelData(0);
+                    for (let i = 0; i < length; i++) {
+                        data[i] = Math.random() * 2 - 1;
+                    }
+                }
             }
             if (audioCtx && audioCtx.state === "suspended") {
                 audioCtx.resume().catch(() => {});
             }
         }
 
-        function playTone(freq, duration, type = "sine", gainValue = 0.15, freqEnd = null) {
+        function playTone(freq, duration, type = "sine", gainValue = 0.14, freqEnd = null, delay = 0) {
             if (!soundEnabled || !audioCtx) return;
             try {
-                const now = audioCtx.currentTime;
+                const now = audioCtx.currentTime + delay;
                 const osc = audioCtx.createOscillator();
                 const gain = audioCtx.createGain();
                 osc.type = type;
@@ -383,33 +703,81 @@
                 if (freqEnd !== null) {
                     osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
                 }
-                gain.gain.setValueAtTime(gainValue, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.linearRampToValueAtTime(gainValue, now + 0.012);
+                gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
                 osc.connect(gain);
                 gain.connect(audioCtx.destination);
                 osc.start(now);
-                osc.stop(now + duration);
+                osc.stop(now + duration + 0.02);
             } catch (_) {}
         }
 
-        function playHitSound(currentCombo) {
-            const base = 420 + Math.min(currentCombo, 12) * 35;
-            playTone(base, 0.12, "triangle", 0.18, base * 1.35);
+        function playChime(freq, duration = 0.18, gainValue = 0.15, delay = 0) {
+            playTone(freq, duration, "triangle", gainValue, null, delay);
+            playTone(freq * 2, duration * 0.7, "sine", gainValue * 0.35, null, delay);
         }
 
-        function playBonusSound() {
-            playTone(660, 0.1, "sine", 0.18, 990);
-            setTimeout(() => playTone(990, 0.16, "triangle", 0.18, 1320), 75);
+        function playWhoosh(intensity = 1) {
+            if (!soundEnabled || !audioCtx || !noiseBuffer) return;
+            try {
+                const now = audioCtx.currentTime;
+                const src = audioCtx.createBufferSource();
+                src.buffer = noiseBuffer;
+
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = "bandpass";
+                filter.Q.setValueAtTime(2.4, now);
+                const startFreq = 420 + Math.min(intensity, 1.5) * 280;
+                filter.frequency.setValueAtTime(startFreq, now);
+                filter.frequency.exponentialRampToValueAtTime(startFreq * 2.2, now + 0.07);
+                filter.frequency.exponentialRampToValueAtTime(260, now + 0.18);
+
+                const gain = audioCtx.createGain();
+                const peak = Math.min(0.11, 0.045 + intensity * 0.04);
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.linearRampToValueAtTime(peak, now + 0.045);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+
+                src.connect(filter);
+                filter.connect(gain);
+                gain.connect(audioCtx.destination);
+                src.start(now);
+                src.stop(now + 0.21);
+            } catch (_) {}
+        }
+
+        // Skala pentatoniczna C-dur dla wesołych dźwięków marimby/dzwoneczków
+        const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+
+        function playSliceSound(currentCombo) {
+            const idx = Math.min(PENTATONIC.length - 1, Math.max(0, currentCombo - 1));
+            const note = PENTATONIC[idx];
+            // Krótki soczysty "ciach" + wesoły dzwoneczek
+            playTone(190 + idx * 18, 0.06, "sine", 0.11, 95);
+            playChime(note, 0.19, 0.15, 0.015);
+        }
+
+        function playGoldenSound() {
+            const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+            notes.forEach((n, i) => playChime(n, 0.24, 0.14, i * 0.055));
+        }
+
+        function playTeamBonusSound() {
+            const notes = [659.25, 880.0, 1174.66];
+            notes.forEach((n, i) => playChime(n, 0.22, 0.13, i * 0.05));
         }
 
         function playBombSound() {
-            playTone(150, 0.28, "sawtooth", 0.22, 45);
+            playTone(220, 0.14, "triangle", 0.18, 70);
+            playTone(110, 0.30, "sawtooth", 0.14, 42, 0.02);
         }
 
-        function playGameOverSound() {
-            playTone(520, 0.15, "triangle", 0.16, 440);
-            setTimeout(() => playTone(440, 0.18, "triangle", 0.16, 330), 140);
-            setTimeout(() => playTone(330, 0.3, "triangle", 0.16, 220), 300);
+        function playVictoryFanfare() {
+            const notes = [523.25, 659.25, 783.99, 1046.5];
+            notes.forEach((n, i) => playChime(n, 0.32, 0.15, i * 0.11));
+            playChime(1318.51, 0.55, 0.16, 0.48);
+            playChime(1567.98, 0.55, 0.14, 0.55);
         }
 
         // ==========================================
@@ -438,10 +806,9 @@
             btnRetryCpu.classList.add("hidden");
             loadingStatus.classList.remove("hidden");
             btnStart.disabled = true;
-            btnStart.textContent = "START GRY";
+            btnStart.textContent = "START GRY! ⚔️";
 
             try {
-                // Etap 1/3: Import biblioteki ESM
                 loadingText.textContent = "1/3 Ładowanie biblioteki...";
                 trackingText.textContent = "1/3 Ładowanie biblioteki...";
                 const visionModule = await withTimeout(
@@ -451,7 +818,6 @@
                 );
                 const { FilesetResolver, HandLandmarker } = visionModule;
 
-                // Etap 2/3: Inicjalizacja WASM
                 loadingText.textContent = "2/3 Inicjalizacja WASM...";
                 trackingText.textContent = "2/3 Inicjalizacja WASM...";
                 const vision = await withTimeout(
@@ -460,7 +826,6 @@
                     "2/3 Inicjalizacja WASM"
                 );
 
-                // Etap 3/3: Uruchamianie modelu (GPU z automatycznym fallbackiem na CPU)
                 if (!forceCpu) {
                     loadingText.textContent = "3/3 Uruchamianie modelu (GPU)...";
                     trackingText.textContent = "3/3 Model AI (GPU)...";
@@ -481,7 +846,6 @@
                     mpDelegateUsed = "CPU";
                 }
 
-                // Po udanym załadowaniu AI uruchamiamy kamerę
                 await startCamera(selectedDeviceId);
             } catch (err) {
                 console.error("Błąd inicjalizacji MediaPipe:", err);
@@ -530,9 +894,7 @@
                     const opt = document.createElement("option");
                     opt.value = device.deviceId;
                     opt.textContent = rawLabel ? `${friendlyPrefix} (${rawLabel})` : friendlyPrefix;
-                    if (device.deviceId === activeDeviceId) {
-                        opt.selected = true;
-                    }
+                    if (device.deviceId === activeDeviceId) opt.selected = true;
                     cameraSelect.appendChild(opt);
                 });
             } catch (err) {
@@ -541,7 +903,7 @@
         }
 
         async function startCamera(requestedDeviceId = selectedDeviceId) {
-            loadingText.textContent = "Uruchamianie kamery tylnej...";
+            loadingText.textContent = "Uruchamianie kamery...";
             if (video.srcObject) {
                 video.srcObject.getTracks().forEach(t => t.stop());
             }
@@ -610,7 +972,6 @@
                 video.srcObject = stream;
                 await video.play();
 
-                // Automatyczne ustawienie minimalnego zoomu (najszerszy kąt)
                 const track = stream.getVideoTracks()[0];
                 let activeDeviceId = "";
                 if (track) {
@@ -639,9 +1000,9 @@
                 errorBox.classList.add("hidden");
                 loadingStatus.classList.add("hidden");
                 btnStart.disabled = false;
-                btnStart.textContent = "START GRY";
+                btnStart.textContent = "START GRY! ⚔️";
                 trackingDot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]";
-                trackingText.textContent = `AI (${mpDelegateUsed}) • Pokaż dłonie`;
+                trackingText.textContent = `AI (${mpDelegateUsed}) • Złącz dłonie!`;
             } catch (err) {
                 console.error("Błąd odtwarzania wideo:", err);
                 showDiagnosticError("Błąd podglądu kamery", err && err.message ? err.message : String(err), false);
@@ -649,7 +1010,7 @@
         }
 
         // ==========================================
-        // 8. OBLICZANIE POZYCJI WIDEO (OBJECT-COVER)
+        // 8. POZYCJA WIDEO (OBJECT-COVER) I WYKRYWANIE ZŁĄCZONYCH DŁONI
         // ==========================================
         function getVideoDrawMetrics() {
             const cw = canvas.width;
@@ -664,176 +1025,1171 @@
             return { cw, ch, vw, vh, dw, dh, dx, dy };
         }
 
+        function mapLandmark(lm, m) {
+            const rawX = m.dx + lm.x * m.dw;
+            return {
+                x: mirrorMode ? m.cw - rawX : rawX,
+                y: m.dy + lm.y * m.dh
+            };
+        }
+
+        function normalizeVec(vx, vy) {
+            const len = Math.hypot(vx, vy);
+            if (len < 1e-4) return { x: 0, y: -1, len: 0 };
+            return { x: vx / len, y: vy / len, len };
+        }
+
+        function extractHandInfo(landmarks, m) {
+            const p0 = mapLandmark(landmarks[0], m);  // nadgarstek
+            const p5 = mapLandmark(landmarks[5], m);  // nasada wskazującego
+            const p9 = mapLandmark(landmarks[9], m);  // nasada środkowego
+            const p12 = mapLandmark(landmarks[12], m); // czubek środkowego
+            const p17 = mapLandmark(landmarks[17], m); // nasada małego
+
+            const palm = {
+                x: (p0.x + p5.x + p9.x + p17.x) * 0.25,
+                y: (p0.y + p5.y + p9.y + p17.y) * 0.25
+            };
+
+            const rawSize = Math.hypot(p9.x - p0.x, p9.y - p0.y);
+            const handSize = Math.max(24, rawSize);
+
+            const w2p = normalizeVec(p9.x - p0.x, p9.y - p0.y);
+            const p2i = normalizeVec(p5.x - p17.x, p5.y - p17.y);
+            const isFist = Math.hypot(p12.x - p0.x, p12.y - p0.y) < handSize * 1.45;
+
+            return {
+                palm,
+                handSize,
+                w2p: { x: w2p.x, y: w2p.y },
+                w2pLen: w2p.len,
+                p2i: { x: p2i.x, y: p2i.y },
+                p2iLen: p2i.len,
+                isFist
+            };
+        }
+
+        function makeSingleHandGrip(h) {
+            let angle = null;
+            if (h.isFist && h.p2iLen > h.handSize * 0.25) {
+                angle = Math.atan2(h.p2i.y, h.p2i.x);
+            } else if (h.w2pLen > h.handSize * 0.25) {
+                angle = Math.atan2(h.w2p.y, h.w2p.x);
+            }
+            return {
+                x: h.palm.x,
+                y: h.palm.y,
+                angle,
+                isClaspedTwoHands: false
+            };
+        }
+
+        function makeClaspedGrip(h1, h2) {
+            const x = (h1.palm.x + h2.palm.x) * 0.5;
+            const y = (h1.palm.y + h2.palm.y) * 0.5;
+
+            // Porównaj zgodność dwóch ułożeń: dłonie razem (w2p) vs złączone pięści jak rękojeść miecza (p2i)
+            const wSumX = h1.w2p.x + h2.w2p.x;
+            const wSumY = h1.w2p.y + h2.w2p.y;
+            const wMag = Math.hypot(wSumX, wSumY);
+
+            const pSumX = h1.p2i.x + h2.p2i.x;
+            const pSumY = h1.p2i.y + h2.p2i.y;
+            const pMag = Math.hypot(pSumX, pSumY);
+
+            let angle = null;
+            if (wMag > 0.45 && wMag >= pMag) {
+                angle = Math.atan2(wSumY, wSumX);
+            } else if (pMag > 0.45 && pMag > wMag) {
+                angle = Math.atan2(pSumY, pSumX);
+            }
+
+            return {
+                x,
+                y,
+                angle,
+                isClaspedTwoHands: true
+            };
+        }
+
+        function handDist(h1, h2) {
+            return Math.hypot(h1.palm.x - h2.palm.x, h1.palm.y - h2.palm.y);
+        }
+
+        function clusterHandsIntoGrips(hands, m) {
+            const minDim = Math.min(m.cw, m.ch);
+            const claspThreshold = (h1, h2) => Math.max((h1.handSize + h2.handSize) * 1.75, minDim * 0.22);
+
+            if (hands.length === 0) return [];
+            if (hands.length === 1) return [makeSingleHandGrip(hands[0])];
+
+            if (hands.length === 2) {
+                if (handDist(hands[0], hands[1]) <= claspThreshold(hands[0], hands[1])) {
+                    return [makeClaspedGrip(hands[0], hands[1])];
+                }
+                return [makeSingleHandGrip(hands[0]), makeSingleHandGrip(hands[1])];
+            }
+
+            if (hands.length === 3) {
+                // Znajdź najbliższą parę dłoni
+                const pairs = [[0, 1, 2], [0, 2, 1], [1, 2, 0]];
+                let best = pairs[0];
+                let bestD = Infinity;
+                for (const p of pairs) {
+                    const d = handDist(hands[p[0]], hands[p[1]]);
+                    if (d < bestD) {
+                        bestD = d;
+                        best = p;
+                    }
+                }
+                const hA = hands[best[0]];
+                const hB = hands[best[1]];
+                const hC = hands[best[2]];
+                const thresh = Math.max(claspThreshold(hA, hB), minDim * 0.30);
+                if (bestD <= thresh) {
+                    return [makeClaspedGrip(hA, hB), makeSingleHandGrip(hC)];
+                }
+                return [makeClaspedGrip(hA, hB), makeSingleHandGrip(hC)];
+            }
+
+            // 4 dłonie: przetestuj wszystkie 3 sposoby podziału na 2 pary i wybierz najmniejszą sumę odległości
+            const partitions = [
+                [[0, 1], [2, 3]],
+                [[0, 2], [1, 3]],
+                [[0, 3], [1, 2]]
+            ];
+            let bestPart = partitions[0];
+            let bestSum = Infinity;
+            for (const part of partitions) {
+                const d1 = handDist(hands[part[0][0]], hands[part[0][1]]);
+                const d2 = handDist(hands[part[1][0]], hands[part[1][1]]);
+                if (d1 + d2 < bestSum) {
+                    bestSum = d1 + d2;
+                    bestPart = part;
+                }
+            }
+            return [
+                makeClaspedGrip(hands[bestPart[0][0]], hands[bestPart[0][1]]),
+                makeClaspedGrip(hands[bestPart[1][0]], hands[bestPart[1][1]])
+            ];
+        }
+
+        function lerpAngle(current, target, alpha) {
+            let diff = target - current;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            return current + diff * alpha;
+        }
+
+        function updateSwordFromGrip(sword, grip, dt, nowSec, metrics) {
+            sword.prevHiltX = sword.hiltX;
+            sword.prevHiltY = sword.hiltY;
+            sword.prevTipX = sword.tipX;
+            sword.prevTipY = sword.tipY;
+
+            if (grip) {
+                const wasInactive = !sword.active || !sword.initializedPos;
+                if (wasInactive) {
+                    sword.hiltX = grip.x;
+                    sword.hiltY = grip.y;
+                    sword.angle = grip.angle !== null ? grip.angle : -Math.PI / 2;
+                    sword.prevHiltX = grip.x;
+                    sword.prevHiltY = grip.y;
+                    sword.prevTipX = grip.x + Math.cos(sword.angle) * metrics.bladeLength;
+                    sword.prevTipY = grip.y + Math.sin(sword.angle) * metrics.bladeLength;
+                    sword.initializedPos = true;
+                } else {
+                    sword.hiltX += (grip.x - sword.hiltX) * 0.55;
+                    sword.hiltY += (grip.y - sword.hiltY) * 0.55;
+                    const targetAngle = grip.angle !== null ? grip.angle : sword.angle;
+                    sword.angle = lerpAngle(sword.angle, targetAngle, 0.32);
+                }
+
+                sword.active = true;
+                sword.graceTimer = 0.28;
+                sword.isClaspedTwoHands = grip.isClaspedTwoHands;
+                sword.alpha = Math.min(1, sword.alpha + dt * 9);
+            } else {
+                if (sword.graceTimer > 0) {
+                    sword.graceTimer -= dt;
+                    sword.alpha = Math.max(0.25, sword.alpha - dt * 1.4);
+                } else {
+                    sword.active = false;
+                    sword.isClaspedTwoHands = false;
+                    sword.alpha = Math.max(0, sword.alpha - dt * 5);
+                    if (sword.alpha <= 0.02) {
+                        sword.initializedPos = false;
+                        sword.trail = [];
+                    }
+                }
+            }
+
+            sword.tipX = sword.hiltX + Math.cos(sword.angle) * metrics.bladeLength;
+            sword.tipY = sword.hiltY + Math.sin(sword.angle) * metrics.bladeLength;
+
+            const tipMove = Math.hypot(sword.tipX - sword.prevTipX, sword.tipY - sword.prevTipY);
+            sword.speed = dt > 0.001 ? tipMove / dt : 0;
+
+            if (sword.swooshCooldown > 0) sword.swooshCooldown -= dt;
+            if (sword.active && gameState === "PLAYING" && sword.speed > 760 && sword.swooshCooldown <= 0) {
+                playWhoosh(Math.min(1.5, sword.speed / 1200));
+                sword.swooshCooldown = 0.24;
+            }
+
+            // Aktualizuj smugę miecza
+            if (sword.active && sword.alpha > 0.15) {
+                sword.trail.push({
+                    hiltX: sword.hiltX,
+                    hiltY: sword.hiltY,
+                    tipX: sword.tipX,
+                    tipY: sword.tipY,
+                    age: 0
+                });
+                if (sword.trail.length > 8) sword.trail.shift();
+            }
+            for (let i = sword.trail.length - 1; i >= 0; i--) {
+                sword.trail[i].age += dt;
+                if (sword.trail[i].age > 0.20) sword.trail.splice(i, 1);
+            }
+        }
+
+        function assignGripsToSwords(dt, nowSec, metrics) {
+            // Zbierz aktywne uchwyty (kamera + fallback mysz/dotyk)
+            const grips = latestCameraGrips.slice(0, 2);
+
+            let assigned = [null, null];
+
+            if (grips.length === 2) {
+                const s0Ready = playerSwords[0].active || playerSwords[0].graceTimer > 0;
+                const s1Ready = playerSwords[1].active || playerSwords[1].graceTimer > 0;
+                if (s0Ready && s1Ready && playerSwords[0].initializedPos && playerSwords[1].initializedPos) {
+                    const keepCost = Math.hypot(grips[0].x - playerSwords[0].hiltX, grips[0].y - playerSwords[0].hiltY) +
+                                     Math.hypot(grips[1].x - playerSwords[1].hiltX, grips[1].y - playerSwords[1].hiltY);
+                    const swapCost = Math.hypot(grips[1].x - playerSwords[0].hiltX, grips[1].y - playerSwords[0].hiltY) +
+                                     Math.hypot(grips[0].x - playerSwords[1].hiltX, grips[0].y - playerSwords[1].hiltY);
+                    if (keepCost <= swapCost) {
+                        assigned = [grips[0], grips[1]];
+                    } else {
+                        assigned = [grips[1], grips[0]];
+                    }
+                } else {
+                    // Lewy gracz -> G1, prawy gracz -> G2
+                    const sorted = [...grips].sort((a, b) => a.x - b.x);
+                    assigned = [sorted[0], sorted[1]];
+                }
+            } else if (grips.length === 1) {
+                const g = grips[0];
+                const s0Active = playerSwords[0].active || playerSwords[0].graceTimer > 0;
+                const s1Active = playerSwords[1].active || playerSwords[1].graceTimer > 0;
+                if (s0Active && !s1Active) {
+                    assigned[0] = g;
+                } else if (s1Active && !s0Active) {
+                    assigned[1] = g;
+                } else if (s0Active && s1Active && playerSwords[0].initializedPos && playerSwords[1].initializedPos) {
+                    const d0 = Math.hypot(g.x - playerSwords[0].hiltX, g.y - playerSwords[0].hiltY);
+                    const d1 = Math.hypot(g.x - playerSwords[1].hiltX, g.y - playerSwords[1].hiltY);
+                    assigned[d0 <= d1 ? 0 : 1] = g;
+                } else {
+                    assigned[g.x < canvas.width * 0.5 ? 0 : 1] = g;
+                }
+            }
+
+            // Fallback myszy/dotyku napędza miecz Gracza 1
+            if (pointerState.active && !assigned[0]) {
+                assigned[0] = {
+                    x: pointerState.x,
+                    y: pointerState.y,
+                    angle: pointerState.angle,
+                    isClaspedTwoHands: true
+                };
+            } else if (pointerState.active && assigned[0] && !assigned[1]) {
+                assigned[1] = {
+                    x: pointerState.x,
+                    y: pointerState.y,
+                    angle: pointerState.angle,
+                    isClaspedTwoHands: true
+                };
+            }
+
+            updateSwordFromGrip(playerSwords[0], assigned[0], dt, nowSec, metrics);
+            updateSwordFromGrip(playerSwords[1], assigned[1], dt, nowSec, metrics);
+
+            // Aktualizuj plakietki statusu mieczy w HUD
+            const setBadge = (el, sword) => {
+                const lit = sword.active && sword.alpha > 0.3;
+                el.classList.toggle("opacity-45", !lit);
+                el.classList.toggle("opacity-100", lit);
+                el.style.borderColor = lit ? sword.color : "rgba(255,255,255,0.2)";
+                el.style.boxShadow = lit ? `0 0 12px ${sword.color}66` : "none";
+            };
+            setBadge(p1Badge, playerSwords[0]);
+            setBadge(p2Badge, playerSwords[1]);
+
+            const anyActive = playerSwords[0].active || playerSwords[1].active;
+            gestureHint.classList.toggle("hidden", gameState !== "PLAYING" || anyActive);
+        }
+
         // ==========================================
-        // 9. LOGIKA GRY (CELE, CZĄSTECZKI, KOLIZJE)
+        // 9. KOLIZJE ODCINKOWE, OWOCE I LOGIKA GRY
         // ==========================================
+        function distPointToSegment(px, py, ax, ay, bx, by) {
+            const abx = bx - ax;
+            const aby = by - ay;
+            const lenSq = abx * abx + aby * aby;
+            if (lenSq < 1e-4) return Math.hypot(px - ax, py - ay);
+            const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq));
+            const cx = ax + t * abx;
+            const cy = ay + t * aby;
+            return Math.hypot(px - cx, py - cy);
+        }
+
+        function checkSwordFruitCollision(sword, fruit, hitPad) {
+            if (!sword.active || sword.alpha < 0.25) return false;
+            const substeps = 3;
+            for (let s = 0; s <= substeps; s++) {
+                const f = s / substeps;
+                const hx = sword.prevHiltX + (sword.hiltX - sword.prevHiltX) * f;
+                const hy = sword.prevHiltY + (sword.hiltY - sword.prevHiltY) * f;
+                const tx = sword.prevTipX + (sword.tipX - sword.prevTipX) * f;
+                const ty = sword.prevTipY + (sword.tipY - sword.prevTipY) * f;
+                const d = distPointToSegment(fruit.x, fruit.y, hx, hy, tx, ty);
+                if (d <= fruit.radius + hitPad) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function pickRandomFruitDef() {
+            const totalWeight = FRUIT_TYPES.reduce((acc, f) => acc + f.weight, 0);
+            let r = Math.random() * totalWeight;
+            for (const f of FRUIT_TYPES) {
+                r -= f.weight;
+                if (r <= 0) return f;
+            }
+            return FRUIT_TYPES[0];
+        }
+
+        function spawnFruit(options = {}) {
+            const cfg = DIFFICULTY_CONFIG[difficulty];
+            const cw = canvas.width;
+            const ch = canvas.height;
+            const minDim = Math.min(cw, ch);
+            const baseRadius = Math.max(30, Math.min(54, minDim * 0.068)) * cfg.fruitScale;
+
+            let typeId;
+            let points;
+            let juice;
+            let radius = baseRadius;
+
+            if (options.forceGolden) {
+                typeId = "golden_star";
+                points = 30;
+                juice = "#fde047";
+                radius = baseRadius * 1.08;
+            } else if (!options.isBonus && cfg.allowBombs && Math.random() < cfg.bombChance) {
+                typeId = "bomb";
+                points = -15;
+                juice = "#f43f5e";
+                radius = baseRadius * 0.88;
+            } else if (!options.isBonus && Math.random() < cfg.goldenChance) {
+                typeId = "golden_star";
+                points = 30;
+                juice = "#fde047";
+                radius = baseRadius * 1.08;
+            } else {
+                const def = pickRandomFruitDef();
+                typeId = def.id;
+                points = def.points;
+                juice = def.juice;
+                radius = baseRadius * def.radiusFactor;
+            }
+
+            // Równomierny rozkład lewa / środek / prawa, żeby oboje rodzeństwa miało co ciąć
+            const laneOrder = [0, 2, 1];
+            const lane = laneOrder[laneCursor % 3];
+            laneCursor++;
+            const zoneMargin = Math.max(radius + 20, cw * 0.10);
+            const usableW = Math.max(120, cw - zoneMargin * 2);
+            const laneW = usableW / 3;
+            const x = zoneMargin + lane * laneW + (0.15 + Math.random() * 0.70) * laneW;
+            const y = ch + radius + 16;
+
+            // Wyliczenie prędkości pionowej pod docelową wysokość łuku (łatwy zasięg dla 4- i 6-latka)
+            const g = options.isBonus ? cfg.gravity * 0.82 : cfg.gravity;
+            const apexRatio = cfg.apexMin + Math.random() * (cfg.apexMax - cfg.apexMin);
+            const targetApexY = ch * apexRatio;
+            const riseH = Math.max(ch * 0.30, y - targetApexY);
+            const vy = -Math.sqrt(2 * g * riseH);
+
+            // Lekkie kierowanie w stronę środka ekranu
+            const toCenter = (cw * 0.5 - x) * (0.16 + Math.random() * 0.18);
+            const vx = toCenter + (Math.random() - 0.5) * cw * 0.08;
+
+            fruits.push({
+                x, y,
+                vx, vy,
+                g,
+                radius,
+                typeId,
+                points,
+                juice,
+                rot: Math.random() * Math.PI * 2,
+                rotSpeed: (Math.random() - 0.5) * 2.2,
+                age: 0,
+                seed: Math.random() * 100
+            });
+        }
+
+        function spawnJuice(x, y, color, count = 16, big = false) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = (big ? 130 : 80) + Math.random() * (big ? 320 : 250);
+                particles.push({
+                    x, y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 40,
+                    g: 380,
+                    r: (big ? 4 : 3) + Math.random() * (big ? 7 : 5.5),
+                    color: i % 4 === 0 ? "#ffffff" : color,
+                    alpha: 1,
+                    decay: 1.25 + Math.random() * 0.9,
+                    sparkle: i % 5 === 0
+                });
+            }
+        }
+
+        function createPopup(x, y, text, color, size = 30) {
+            popups.push({
+                x: Math.max(85, Math.min(canvas.width - 85, x)),
+                y: Math.max(95, y),
+                text,
+                color,
+                size,
+                alpha: 1,
+                life: 0,
+                vy: -88
+            });
+        }
+
+        function spawnConfettiBurst(count = 75) {
+            confetti = [];
+            for (let i = 0; i < count; i++) {
+                confetti.push({
+                    x: Math.random() * canvas.width,
+                    y: -20 - Math.random() * canvas.height * 0.5,
+                    vx: (Math.random() - 0.5) * 110,
+                    vy: 110 + Math.random() * 190,
+                    w: 7 + Math.random() * 8,
+                    h: 5 + Math.random() * 6,
+                    color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+                    rot: Math.random() * Math.PI * 2,
+                    rotSpeed: (Math.random() - 0.5) * 8,
+                    sway: Math.random() * 6.28
+                });
+            }
+        }
+
+        function handleFruitSliced(fruit, sword, nowSec) {
+            // Ślad cięcia przez owoc
+            slashes.push({
+                x: fruit.x,
+                y: fruit.y,
+                angle: sword.angle,
+                length: fruit.radius * 2.8,
+                color: sword.color,
+                alpha: 1
+            });
+
+            if (fruit.typeId === "bomb") {
+                score = Math.max(0, score + fruit.points);
+                combo = 0;
+                screenShake = 12;
+                playBombSound();
+                spawnJuice(fruit.x, fruit.y, "#f43f5e", 24, true);
+                spawnJuice(fruit.x, fruit.y, "#fbbf24", 12, false);
+                createPopup(fruit.x, fruit.y, "-15 💥", "#fb7185", 34);
+                updateHUD();
+                return;
+            }
+
+            // Rozdzielenie na dwie wirujące połówki prostopadle do kąta cięcia
+            const cutAngle = sword.angle;
+            const nx = -Math.sin(cutAngle);
+            const ny = Math.cos(cutAngle);
+            const sepSpeed = 135 + Math.random() * 55;
+
+            for (const side of [-1, 1]) {
+                slicedHalves.push({
+                    x: fruit.x + nx * side * (fruit.radius * 0.16),
+                    y: fruit.y + ny * side * (fruit.radius * 0.16),
+                    vx: fruit.vx * 0.65 + nx * side * sepSpeed,
+                    vy: Math.min(-60, fruit.vy * 0.5) + ny * side * sepSpeed * 0.65 - 65,
+                    g: fruit.g * 1.15,
+                    radius: fruit.radius,
+                    typeId: fruit.typeId,
+                    rot: fruit.rot,
+                    rotSpeed: side * (3.2 + Math.random() * 2.8),
+                    cutAngle,
+                    side,
+                    alpha: 1
+                });
+            }
+
+            // Punkty i combo
+            combo++;
+            totalFruits++;
+            sword.lastSliceTime = nowSec;
+            const multiplier = Math.max(1, Math.min(5, 1 + Math.floor(combo / 4)));
+            if (multiplier > maxCombo) maxCombo = multiplier;
+            let gained = fruit.points * multiplier;
+
+            // Bonus współpracy: rodzeństwo przecięło owoce razem (w ciągu 0.65s)!
+            const other = playerSwords[sword.id === 0 ? 1 : 0];
+            if (other.active && Math.abs(nowSec - other.lastSliceTime) <= 0.65 && (nowSec - lastTeamBonusTime) > 1.3) {
+                lastTeamBonusTime = nowSec;
+                gained += 20;
+                score += gained;
+                playTeamBonusSound();
+                spawnJuice(fruit.x, fruit.y, "#fde047", 18, true);
+                createPopup(fruit.x, fruit.y - 34, "RAZEM! +20 ✨", "#fde047", 36);
+            } else {
+                score += gained;
+            }
+
+            if (fruit.typeId === "golden_star") {
+                playGoldenSound();
+                spawnJuice(fruit.x, fruit.y, "#fde047", 30, true);
+                spawnJuice(fruit.x, fruit.y, "#38bdf8", 14, true);
+                createPopup(fruit.x, fruit.y, `+${gained} ⭐`, "#fde047", 40);
+
+                // OWOCOWY DESZCZ!
+                if (nowSec - lastFiestaTime > 2.5) {
+                    lastFiestaTime = nowSec;
+                    createPopup(canvas.width * 0.5, canvas.height * 0.25, "OWOCOWY DESZCZ! ✨", "#fef08a", 40);
+                    const burstCount = 3 + Math.floor(Math.random() * 2);
+                    for (let k = 0; k < burstCount; k++) {
+                        setTimeout(() => {
+                            if (gameState === "PLAYING") spawnFruit({ isBonus: true });
+                        }, k * 210);
+                    }
+                }
+            } else {
+                playSliceSound(combo);
+                spawnJuice(fruit.x, fruit.y, fruit.juice, 16, false);
+                let msg = `+${gained}`;
+                let size = 30;
+                if (combo >= 4 && combo % 4 === 0) {
+                    const shout = COMBO_CALLOUTS[Math.floor(Math.random() * COMBO_CALLOUTS.length)];
+                    msg = `+${gained} ${shout}`;
+                    size = 36;
+                }
+                createPopup(fruit.x, fruit.y, msg, fruit.juice, size);
+            }
+
+            comboBox.style.transform = "scale(1.14)";
+            setTimeout(() => { comboBox.style.transform = "scale(1)"; }, 125);
+            updateHUD();
+        }
+
         function startGame() {
             initAudio();
             gameState = "PLAYING";
             score = 0;
-            timeLeft = ROUND_DURATION;
+            totalFruits = 0;
             combo = 0;
             maxCombo = 1;
-            totalHits = 0;
-            targets = [];
-            particles = [];
-            popups = [];
-            spawnTimer = 0.2;
+            timeLeft = roundDuration;
+            spawnTimer = 0.28;
+            laneCursor = 0;
+            screenShake = 0;
+            lastTeamBonusTime = -10;
+            lastFiestaTime = -10;
 
+            fruits = [];
+            slicedHalves = [];
+            particles = [];
+            slashes = [];
+            popups = [];
+            confetti = [];
+            playerSwords.forEach(s => {
+                s.lastSliceTime = -10;
+                s.trail = [];
+            });
+
+            btnEndEndless.classList.toggle("hidden", roundDuration !== 0);
             updateHUD();
             startOverlay.classList.add("hidden");
             gameOverOverlay.classList.add("hidden");
+            playChime(523.25, 0.14, 0.14, 0);
+            playChime(659.25, 0.18, 0.15, 0.09);
         }
 
         function endGame() {
             gameState = "GAMEOVER";
-            playGameOverSound();
+            btnEndEndless.classList.add("hidden");
+            gestureHint.classList.add("hidden");
+            playVictoryFanfare();
+            spawnConfettiBurst(85);
 
             let isNewRecord = false;
             if (score > highScore) {
                 highScore = score;
                 localStorage.setItem("neonRuchBest", String(highScore));
-                hudBest.textContent = highScore;
                 startBest.textContent = highScore;
                 isNewRecord = true;
             }
 
+            // Zawsze zachęcające gwiazdki (min. 1 gwiazdka!)
+            let starsEarned = 1;
+            if (totalFruits >= 30) starsEarned = 3;
+            else if (totalFruits >= 15) starsEarned = 2;
+
+            starRow.innerHTML = "";
+            for (let i = 0; i < 3; i++) {
+                const span = document.createElement("span");
+                span.textContent = i < starsEarned ? "⭐" : "☆";
+                span.className = "star-pop inline-block" + (i < starsEarned ? "" : " opacity-30");
+                span.style.animationDelay = `${i * 0.18}s`;
+                starRow.appendChild(span);
+            }
+
             finalScore.textContent = score;
-            finalHits.textContent = totalHits;
+            finalFruits.textContent = totalFruits;
             finalMaxCombo.textContent = "x" + maxCombo;
             newRecordBadge.classList.toggle("hidden", !isNewRecord);
             gameOverOverlay.classList.remove("hidden");
         }
 
+        function backToSettings() {
+            gameState = "MENU";
+            fruits = [];
+            slicedHalves = [];
+            btnEndEndless.classList.add("hidden");
+            gestureHint.classList.add("hidden");
+            gameOverOverlay.classList.add("hidden");
+            startOverlay.classList.remove("hidden");
+            syncSettingsUI();
+        }
+
         function updateHUD() {
             hudScore.textContent = score;
-            hudTime.textContent = Math.max(0, Math.ceil(timeLeft));
-            const multiplier = Math.max(1, Math.min(5, 1 + Math.floor(combo / 3)));
+            hudFruits.textContent = totalFruits;
+            const multiplier = Math.max(1, Math.min(5, 1 + Math.floor(combo / 4)));
             hudCombo.textContent = "x" + multiplier;
 
-            if (timeLeft <= 10 && gameState === "PLAYING") {
-                hudTime.classList.add("text-rose-400");
-                hudTime.classList.remove("text-amber-300");
-            } else {
+            if (roundDuration === 0) {
+                hudTime.textContent = "∞";
                 hudTime.classList.remove("text-rose-400");
                 hudTime.classList.add("text-amber-300");
-            }
-        }
-
-        function spawnTarget() {
-            const marginX = Math.max(70, canvas.width * 0.12);
-            const marginTop = Math.max(110, canvas.height * 0.18);
-            const marginBottom = Math.max(70, canvas.height * 0.12);
-
-            const x = marginX + Math.random() * Math.max(50, canvas.width - marginX * 2);
-            const y = marginTop + Math.random() * Math.max(50, canvas.height - marginTop - marginBottom);
-
-            const roll = Math.random();
-            const baseRadius = Math.min(canvas.width, canvas.height) * 0.065;
-            const radius = Math.max(32, Math.min(54, baseRadius));
-
-            let type = "standard";
-            let color = Math.random() > 0.5 ? "#22d3ee" : "#e879f9";
-            let life = 2.6 + Math.random() * 1.1;
-            let points = 10;
-            let r = radius;
-
-            if (roll < 0.18) {
-                type = "bonus";
-                color = "#fbbf24";
-                life = 1.65;
-                points = 30;
-                r = radius * 0.82;
-            } else if (roll < 0.34) {
-                type = "bomb";
-                color = "#f43f5e";
-                life = 2.8;
-                points = -20;
-                r = radius * 0.9;
-            }
-
-            targets.push({
-                x, y,
-                radius: r,
-                type,
-                color,
-                points,
-                age: 0,
-                maxLife: life,
-                vx: type === "bonus" ? (Math.random() - 0.5) * 140 : (Math.random() - 0.5) * 35,
-                vy: type === "bonus" ? (Math.random() - 0.5) * 140 : (Math.random() - 0.5) * 35
-            });
-        }
-
-        function createExplosion(x, y, color, count = 20) {
-            for (let i = 0; i < count; i++) {
-                const angle = Math.random() * Math.PI * 2;
-                const speed = 90 + Math.random() * 280;
-                particles.push({
-                    x, y,
-                    vx: Math.cos(angle) * speed,
-                    vy: Math.sin(angle) * speed,
-                    radius: 3 + Math.random() * 5,
-                    color,
-                    alpha: 1,
-                    decay: 1.5 + Math.random() * 1.2
-                });
-            }
-        }
-
-        function createPopup(x, y, text, color) {
-            popups.push({
-                x, y,
-                text,
-                color,
-                alpha: 1,
-                vy: -75
-            });
-        }
-
-        function handleTargetHit(t) {
-            if (t.type === "bomb") {
-                score = Math.max(0, score + t.points);
-                combo = 0;
-                playBombSound();
-                createExplosion(t.x, t.y, "#f43f5e", 28);
-                createPopup(t.x, t.y, "-20 💥", "#fb7185");
             } else {
-                combo++;
-                totalHits++;
-                const multiplier = Math.max(1, Math.min(5, 1 + Math.floor(combo / 3)));
-                if (multiplier > maxCombo) maxCombo = multiplier;
-                const gained = t.points * multiplier;
-                score += gained;
-
-                if (t.type === "bonus") {
-                    playBonusSound();
-                    createExplosion(t.x, t.y, "#fbbf24", 26);
-                    createPopup(t.x, t.y, `+${gained} ★`, "#fde047");
+                hudTime.textContent = Math.max(0, Math.ceil(timeLeft));
+                if (timeLeft <= 10 && gameState === "PLAYING") {
+                    hudTime.classList.add("text-rose-400");
+                    hudTime.classList.remove("text-amber-300");
                 } else {
-                    playHitSound(combo);
-                    createExplosion(t.x, t.y, t.color, 18);
-                    const comboLabel = combo >= 3 && combo % 3 === 0 ? ` COMBO x${multiplier}!` : "";
-                    createPopup(t.x, t.y, `+${gained}${comboLabel}`, t.color);
+                    hudTime.classList.remove("text-rose-400");
+                    hudTime.classList.add("text-amber-300");
+                }
+            }
+        }
+
+        // ==========================================
+        // 10. RYSOWANIE WEKTOROWE OWOCÓW I MIECZY
+        // ==========================================
+        function drawCuteFace(r, yOffset = 0.08) {
+            const eyeX = r * 0.24;
+            const eyeY = r * (yOffset - 0.12);
+            const eyeR = Math.max(2.6, r * 0.085);
+
+            ctx.fillStyle = "#1e293b";
+            ctx.beginPath();
+            ctx.arc(-eyeX, eyeY, eyeR, 0, Math.PI * 2);
+            ctx.arc(eyeX, eyeY, eyeR, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Błysk w oczkach
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(-eyeX - eyeR * 0.28, eyeY - eyeR * 0.28, eyeR * 0.35, 0, Math.PI * 2);
+            ctx.arc(eyeX - eyeR * 0.28, eyeY - eyeR * 0.28, eyeR * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Uśmiech
+            ctx.strokeStyle = "#1e293b";
+            ctx.lineWidth = Math.max(2, r * 0.055);
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.arc(0, eyeY + r * 0.07, r * 0.16, 0.15 * Math.PI, 0.85 * Math.PI);
+            ctx.stroke();
+
+            // Zaróżowione policzki
+            ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
+            ctx.beginPath();
+            ctx.ellipse(-eyeX * 1.45, eyeY + r * 0.16, r * 0.09, r * 0.05, 0, 0, Math.PI * 2);
+            ctx.ellipse(eyeX * 1.45, eyeY + r * 0.16, r * 0.09, r * 0.05, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawStarPath(points, outerR, innerR) {
+            ctx.beginPath();
+            for (let i = 0; i < points * 2; i++) {
+                const rad = i % 2 === 0 ? outerR : innerR;
+                const a = (i * Math.PI) / points - Math.PI / 2;
+                const px = Math.cos(a) * rad;
+                const py = Math.sin(a) * rad;
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+        }
+
+        function drawFruitBody(typeId, r, side, time) {
+            const isHalf = side !== 0;
+
+            if (typeId === "watermelon") {
+                // Zielona skórka
+                ctx.fillStyle = "#16a34a";
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.fill();
+                // Paski na skórce
+                ctx.strokeStyle = "#14532d";
+                ctx.lineWidth = r * 0.11;
+                for (let s = -1; s <= 1; s++) {
+                    ctx.beginPath();
+                    ctx.arc(s * r * 0.35, 0, r * 0.9, -0.75, 0.75);
+                    ctx.stroke();
+                }
+                // Białe wnętrze i czerwony miąższ (widoczne wyraźnie w połówkach lub jako przekrój)
+                if (isHalf) {
+                    ctx.fillStyle = "#dcfce7";
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r * 0.87, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = "#fb7185";
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = "#1f2937";
+                    for (let i = 0; i < 8; i++) {
+                        const a = (i / 8) * Math.PI * 2;
+                        ctx.beginPath();
+                        ctx.ellipse(Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45, r * 0.045, r * 0.075, a + Math.PI / 2, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                } else {
+                    ctx.strokeStyle = "#4ade80";
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r, 0, Math.PI * 2);
+                    ctx.stroke();
+                    // Połysk
+                    ctx.fillStyle = "rgba(255,255,255,0.22)";
+                    ctx.beginPath();
+                    ctx.ellipse(-r * 0.32, -r * 0.34, r * 0.25, r * 0.12, -0.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    drawCuteFace(r, 0.12);
+                }
+            } else if (typeId === "orange") {
+                ctx.fillStyle = "#f97316";
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (isHalf) {
+                    ctx.fillStyle = "#ffedd5";
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r * 0.86, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = "#fb923c";
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r * 0.77, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = "#ffedd5";
+                    ctx.lineWidth = r * 0.06;
+                    for (let i = 0; i < 6; i++) {
+                        const a = (i / 6) * Math.PI * 2;
+                        ctx.beginPath();
+                        ctx.moveTo(0, 0);
+                        ctx.lineTo(Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78);
+                        ctx.stroke();
+                    }
+                } else {
+                    // Listek
+                    ctx.fillStyle = "#22c55e";
+                    ctx.beginPath();
+                    ctx.ellipse(r * 0.18, -r * 0.94, r * 0.28, r * 0.14, -0.45, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = "#78350f";
+                    ctx.fillRect(-r * 0.05, -r * 1.06, r * 0.1, r * 0.2);
+
+                    ctx.fillStyle = "rgba(255,255,255,0.28)";
+                    ctx.beginPath();
+                    ctx.ellipse(-r * 0.3, -r * 0.35, r * 0.22, r * 0.11, -0.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    drawCuteFace(r, 0.12);
+                }
+            } else if (typeId === "strawberry") {
+                ctx.fillStyle = "#e11d48";
+                ctx.beginPath();
+                ctx.moveTo(0, r * 1.02);
+                ctx.bezierCurveTo(r * 0.95, r * 0.55, r * 1.05, -r * 0.55, 0, -r * 0.78);
+                ctx.bezierCurveTo(-r * 1.05, -r * 0.55, -r * 0.95, r * 0.55, 0, r * 1.02);
+                ctx.fill();
+
+                if (isHalf) {
+                    ctx.fillStyle = "#fecdd3";
+                    ctx.beginPath();
+                    ctx.moveTo(0, r * 0.76);
+                    ctx.bezierCurveTo(r * 0.62, r * 0.35, r * 0.68, -r * 0.38, 0, -r * 0.54);
+                    ctx.bezierCurveTo(-r * 0.68, -r * 0.38, -r * 0.62, r * 0.35, 0, r * 0.76);
+                    ctx.fill();
+                } else {
+                    // Zielona korona listków
+                    ctx.fillStyle = "#22c55e";
+                    for (let i = -2; i <= 2; i++) {
+                        ctx.beginPath();
+                        ctx.ellipse(i * r * 0.22, -r * 0.72, r * 0.22, r * 0.12, i * 0.38, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    // Żółte pestki
+                    ctx.fillStyle = "#fde047";
+                    const seeds = [[-0.45, -0.15], [0.45, -0.15], [-0.35, 0.45], [0.35, 0.45], [0, 0.68]];
+                    for (const [sx, sy] of seeds) {
+                        ctx.beginPath();
+                        ctx.ellipse(sx * r, sy * r, r * 0.045, r * 0.075, 0, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    drawCuteFace(r * 0.92, 0.06);
+                }
+            } else if (typeId === "apple") {
+                ctx.fillStyle = "#ef4444";
+                ctx.beginPath();
+                ctx.arc(-r * 0.28, -r * 0.05, r * 0.7, 0, Math.PI * 2);
+                ctx.arc(r * 0.28, -r * 0.05, r * 0.7, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(0, r * 0.18, r * 0.76, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (isHalf) {
+                    ctx.fillStyle = "#fef9c3";
+                    ctx.beginPath();
+                    ctx.arc(0, 0.02 * r, r * 0.74, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = "#451a03";
+                    ctx.beginPath();
+                    ctx.ellipse(-r * 0.12, 0.05 * r, r * 0.06, r * 0.11, 0.25, 0, Math.PI * 2);
+                    ctx.ellipse(r * 0.12, 0.05 * r, r * 0.06, r * 0.11, -0.25, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.fillStyle = "#78350f";
+                    ctx.fillRect(-r * 0.06, -r * 1.04, r * 0.12, r * 0.36);
+                    ctx.fillStyle = "#4ade80";
+                    ctx.beginPath();
+                    ctx.ellipse(r * 0.26, -r * 0.88, r * 0.28, r * 0.14, -0.4, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = "rgba(255,255,255,0.28)";
+                    ctx.beginPath();
+                    ctx.ellipse(-r * 0.35, -r * 0.28, r * 0.2, r * 0.1, -0.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    drawCuteFace(r, 0.15);
+                }
+            } else if (typeId === "kiwi") {
+                ctx.fillStyle = "#92400e";
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = "#84cc16";
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 0.84, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = "#ecfccb";
+                ctx.beginPath();
+                ctx.ellipse(0, 0, r * 0.28, r * 0.24, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = "#1f2937";
+                for (let i = 0; i < 10; i++) {
+                    const a = (i / 10) * Math.PI * 2;
+                    ctx.beginPath();
+                    ctx.arc(Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45, r * 0.045, 0, Math.PI * 2);
+                    ctx.fill();
                 }
 
-                comboBox.style.transform = "scale(1.12)";
-                setTimeout(() => { comboBox.style.transform = "scale(1)"; }, 120);
+                if (!isHalf) {
+                    drawCuteFace(r * 0.85, 0.06);
+                }
+            } else if (typeId === "banana") {
+                ctx.fillStyle = "#facc15";
+                ctx.strokeStyle = "#ca8a04";
+                ctx.lineWidth = Math.max(2, r * 0.06);
+                ctx.beginPath();
+                ctx.arc(r * 0.1, -r * 0.12, r * 0.96, 0.42 * Math.PI, 1.38 * Math.PI);
+                ctx.quadraticCurveTo(-r * 0.15, r * 0.15, r * 0.1 + Math.cos(0.42 * Math.PI) * r * 0.96, -r * 0.12 + Math.sin(0.42 * Math.PI) * r * 0.96);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                // Końcówki banana
+                ctx.fillStyle = "#713f12";
+                ctx.beginPath();
+                ctx.arc(r * 0.1 + Math.cos(0.42 * Math.PI) * r * 0.96, -r * 0.12 + Math.sin(0.42 * Math.PI) * r * 0.96, r * 0.09, 0, Math.PI * 2);
+                ctx.arc(r * 0.1 + Math.cos(1.38 * Math.PI) * r * 0.96, -r * 0.12 + Math.sin(1.38 * Math.PI) * r * 0.96, r * 0.1, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (!isHalf) {
+                    ctx.fillStyle = "rgba(255,255,255,0.35)";
+                    ctx.beginPath();
+                    ctx.ellipse(-r * 0.42, -r * 0.1, r * 0.12, r * 0.35, 0.25, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            } else if (typeId === "golden_star") {
+                const glow = 0.7 + Math.sin(time * 8) * 0.3;
+                // Tęczowa poświata za złotą gwiazdką
+                const hue = (time * 120) % 360;
+                ctx.save();
+                ctx.shadowBlur = 24;
+                ctx.shadowColor = `hsl(${hue}, 95%, 65%)`;
+                const grad = ctx.createRadialGradient(0, -r * 0.2, r * 0.1, 0, 0, r * 1.15);
+                grad.addColorStop(0, "#fef9c3");
+                grad.addColorStop(0.55, "#fbbf24");
+                grad.addColorStop(1, "#f59e0b");
+                ctx.fillStyle = grad;
+                drawStarPath(5, r * (1.08 + glow * 0.06), r * 0.52);
+                ctx.fill();
+                ctx.strokeStyle = "#ffffff";
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                ctx.restore();
+                if (!isHalf) {
+                    drawCuteFace(r * 0.78, 0.14);
+                }
+            } else if (typeId === "bomb") {
+                // Kreskówkowa bomba (tylko w trybie Wyzwanie)
+                ctx.fillStyle = "#1e293b";
+                ctx.beginPath();
+                ctx.arc(0, r * 0.06, r * 0.88, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = "#f43f5e";
+                ctx.lineWidth = 4;
+                ctx.stroke();
+
+                // Czapeczka bomby i lont
+                ctx.fillStyle = "#475569";
+                ctx.fillRect(-r * 0.22, -r * 0.92, r * 0.44, r * 0.24);
+                ctx.strokeStyle = "#d6d3d1";
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(0, -r * 0.92);
+                ctx.quadraticCurveTo(r * 0.25, -r * 1.25, r * 0.52, -r * 1.08);
+                ctx.stroke();
+
+                // Iskra na loncie
+                const sparkR = r * (0.16 + Math.abs(Math.sin(time * 18)) * 0.12);
+                ctx.fillStyle = "#fde047";
+                ctx.beginPath();
+                ctx.arc(r * 0.52, -r * 1.08, sparkR, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.font = `bold ${Math.round(r * 0.7)}px sans-serif`;
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText("💣", 0, r * 0.08);
             }
-            updateHUD();
+        }
+
+        function drawFruit(fruit, time) {
+            ctx.save();
+            ctx.translate(fruit.x, fruit.y);
+            ctx.rotate(fruit.rot);
+            const scaleIn = Math.min(1, fruit.age * 7);
+            ctx.scale(scaleIn, scaleIn);
+            drawFruitBody(fruit.typeId, fruit.radius, 0, time);
+            ctx.restore();
+        }
+
+        function drawSlicedHalf(h, time) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, h.alpha);
+            ctx.translate(h.x, h.y);
+            ctx.rotate(h.rot);
+            // Wytnij czystą połówkę wzdłuż kąta cięcia
+            const clipSize = h.radius * 2.2;
+            ctx.beginPath();
+            if (h.side < 0) {
+                ctx.rect(-clipSize, -clipSize, clipSize * 2, clipSize);
+            } else {
+                ctx.rect(-clipSize, 0, clipSize * 2, clipSize);
+            }
+            ctx.clip();
+            drawFruitBody(h.typeId, h.radius, h.side, time);
+            ctx.restore();
+
+            // Jasna linia przecięcia
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, h.alpha * 0.7);
+            ctx.translate(h.x, h.y);
+            ctx.rotate(h.rot);
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-h.radius * 0.9, 0);
+            ctx.lineTo(h.radius * 0.9, 0);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawSword(sword, metrics) {
+            if (sword.alpha <= 0.02 || !sword.initializedPos) return;
+
+            // 1. Wstęga śladu cięcia (slash trail)
+            if (sword.trail.length > 1) {
+                for (let i = 1; i < sword.trail.length; i++) {
+                    const prev = sword.trail[i - 1];
+                    const curr = sword.trail[i];
+                    const ratio = i / sword.trail.length;
+                    ctx.save();
+                    ctx.globalAlpha = sword.alpha * ratio * 0.42;
+                    ctx.fillStyle = sword.color;
+                    ctx.beginPath();
+                    ctx.moveTo(prev.hiltX, prev.hiltY);
+                    ctx.lineTo(prev.tipX, prev.tipY);
+                    ctx.lineTo(curr.tipX, curr.tipY);
+                    ctx.lineTo(curr.hiltX, curr.hiltY);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.restore();
+                }
+            }
+
+            // 2. Krótki neonowo-bajkowy miecz z rękojeścią, jelcem i świecącym ostrzem
+            ctx.save();
+            ctx.globalAlpha = sword.alpha;
+            ctx.translate(sword.hiltX, sword.hiltY);
+            ctx.rotate(sword.angle);
+
+            const { bladeLength, hiltLength, guardHalfWidth, bladeWidth } = metrics;
+
+            // Poświata ostrza
+            ctx.shadowBlur = sword.isClaspedTwoHands ? 22 : 12;
+            ctx.shadowColor = sword.color;
+
+            // Ostrze (zwężające się ku czubkowi)
+            ctx.beginPath();
+            ctx.moveTo(0, -bladeWidth * 0.62);
+            ctx.lineTo(bladeLength * 0.80, -bladeWidth * 0.48);
+            ctx.lineTo(bladeLength, 0);
+            ctx.lineTo(bladeLength * 0.80, bladeWidth * 0.48);
+            ctx.lineTo(0, bladeWidth * 0.62);
+            ctx.closePath();
+            ctx.fillStyle = sword.color;
+            ctx.fill();
+
+            // Jasny rdzeń ostrza
+            ctx.shadowBlur = 0;
+            ctx.beginPath();
+            ctx.moveTo(4, -bladeWidth * 0.28);
+            ctx.lineTo(bladeLength * 0.78, -bladeWidth * 0.18);
+            ctx.lineTo(bladeLength * 0.92, 0);
+            ctx.lineTo(bladeLength * 0.78, bladeWidth * 0.18);
+            ctx.lineTo(4, bladeWidth * 0.28);
+            ctx.closePath();
+            ctx.fillStyle = "#ffffff";
+            ctx.fill();
+
+            // Rękojeść (w złączonych dłoniach)
+            ctx.fillStyle = "#334155";
+            ctx.strokeStyle = "#f8fafc";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(-hiltLength, -bladeWidth * 0.36, hiltLength, bladeWidth * 0.72, 5);
+            ctx.fill();
+            ctx.stroke();
+
+            // Głowica na końcu rękojeści
+            ctx.fillStyle = "#fde047";
+            ctx.beginPath();
+            ctx.arc(-hiltLength, 0, bladeWidth * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Jelec (poprzeczka)
+            ctx.fillStyle = "#fbbf24";
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(-5, -guardHalfWidth, 11, guardHalfWidth * 2, 5);
+            ctx.fill();
+            ctx.stroke();
+
+            // Pierścień wskazujący miejsce trzymania złączonymi dłońmi
+            if (sword.isClaspedTwoHands) {
+                ctx.strokeStyle = sword.color;
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(-hiltLength * 0.35, 0, bladeWidth * 1.15, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            ctx.restore();
         }
 
         // ==========================================
-        // 10. GŁÓWNA PĘTLA GRY I RENDEROWANIE
+        // 11. GŁÓWNA PĘTLA GRY (60 FPS)
         // ==========================================
         function gameLoop(now) {
-            const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+            const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+            const nowSec = now / 1000;
             lastFrameTime = now;
 
             const m = getVideoDrawMetrics();
+            const metrics = getBladeMetrics();
 
-            // 1. Tło: obraz z kamery lub ciemny gradient
-            ctx.clearRect(0, 0, m.cw, m.ch);
+            // 1. Detekcja dłoni MediaPipe (tylko na nowej klatce wideo, ale wyniki są zapamiętywane!)
+            if (cameraActive && handLandmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+                lastVideoTime = video.currentTime;
+                try {
+                    const results = handLandmarker.detectForVideo(video, now);
+                    const handInfos = [];
+                    if (results && results.landmarks) {
+                        for (let i = 0; i < Math.min(4, results.landmarks.length); i++) {
+                            handInfos.push(extractHandInfo(results.landmarks[i], m));
+                        }
+                    }
+                    latestCameraGrips = clusterHandsIntoGrips(handInfos, m);
+
+                    const handCount = handInfos.length;
+                    const swordCount = latestCameraGrips.length;
+                    if (swordCount > 0) {
+                        trackingText.textContent = `AI (${mpDelegateUsed}) • Miecze: ${swordCount} (${handCount} dł.)`;
+                    } else {
+                        trackingText.textContent = `AI (${mpDelegateUsed}) • Złącz dłonie!`;
+                    }
+                } catch (detectErr) {
+                    console.warn("Błąd detekcji klatki:", detectErr);
+                }
+            }
+
+            // 2. Aktualizacja mieczy graczy (płynne 60fps w MENU i w trakcie gry)
+            assignGripsToSwords(dt, nowSec, metrics);
+
+            // 3. Tło z lekkim drganiem przy bombie
+            ctx.save();
+            if (screenShake > 0.2) {
+                const sx = (Math.random() - 0.5) * screenShake;
+                const sy = (Math.random() - 0.5) * screenShake;
+                ctx.translate(sx, sy);
+                screenShake *= Math.pow(0.08, dt);
+            } else {
+                screenShake = 0;
+            }
+
+            ctx.clearRect(-20, -20, m.cw + 40, m.ch + 40);
             if (cameraActive && video.readyState >= 2) {
                 ctx.save();
                 if (mirrorMode) {
@@ -843,162 +2199,155 @@
                 ctx.drawImage(video, m.dx, m.dy, m.dw, m.dh);
                 ctx.restore();
 
-                ctx.fillStyle = "rgba(2, 6, 23, 0.42)";
+                // Delikatne przyciemnienie, aby owoce i miecze pięknie kontrastowały
+                ctx.fillStyle = "rgba(11, 17, 32, 0.36)";
                 ctx.fillRect(0, 0, m.cw, m.ch);
             } else {
-                const grad = ctx.createRadialGradient(m.cw / 2, m.ch / 2, 50, m.cw / 2, m.ch / 2, Math.max(m.cw, m.ch));
-                grad.addColorStop(0, "#0f172a");
-                grad.addColorStop(1, "#020617");
+                const grad = ctx.createLinearGradient(0, 0, 0, m.ch);
+                grad.addColorStop(0, "#1e1b4b");
+                grad.addColorStop(0.55, "#0f172a");
+                grad.addColorStop(1, "#022c22");
                 ctx.fillStyle = grad;
                 ctx.fillRect(0, 0, m.cw, m.ch);
-            }
 
-            // 2. Wykrywanie dłoni przez MediaPipe
-            trackedHands = [];
-            if (cameraActive && handLandmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
-                lastVideoTime = video.currentTime;
-                try {
-                    const results = handLandmarker.detectForVideo(video, now);
-                    if (results && results.landmarks) {
-                        results.landmarks.forEach((landmarks, idx) => {
-                            if (idx >= 4) return;
-                            // Landmark 9 = środek dłoni
-                            const lm = landmarks[9];
-                            const rawX = m.dx + lm.x * m.dw;
-                            const x = mirrorMode ? m.cw - rawX : rawX;
-                            const y = m.dy + lm.y * m.dh;
-
-                            handTrails[idx].push({ x, y });
-                            if (handTrails[idx].length > 10) handTrails[idx].shift();
-
-                            trackedHands.push({
-                                x, y,
-                                color: HAND_COLORS[idx % HAND_COLORS.length],
-                                trail: handTrails[idx]
-                            });
-                        });
-
-                        for (let i = results.landmarks.length; i < 4; i++) {
-                            if (handTrails[i].length > 0) handTrails[i].shift();
-                        }
-
-                        const count = results.landmarks.length;
-                        trackingText.textContent = count > 0
-                            ? `AI (${mpDelegateUsed}) • Dłonie: ${count}`
-                            : `AI (${mpDelegateUsed}) • Pokaż dłonie`;
-                    }
-                } catch (detectErr) {
-                    console.warn("Błąd detekcji klatki:", detectErr);
+                // Delikatne latające gwiazdki w tle bez kamery
+                ambientTimer += dt;
+                if (ambientSparkles.length < 22) {
+                    ambientSparkles.push({
+                        x: Math.random() * m.cw,
+                        y: Math.random() * m.ch,
+                        r: 1.5 + Math.random() * 2.5,
+                        sp: 12 + Math.random() * 18,
+                        phase: Math.random() * 6.28
+                    });
                 }
-            }
-
-            // Dodanie kursora myszy/dotyku jako aktywnej dłoni (fallback)
-            if (pointerHand.active) {
-                pointerHand.trail.push({ x: pointerHand.x, y: pointerHand.y });
-                if (pointerHand.trail.length > 10) pointerHand.trail.shift();
-                trackedHands.push({
-                    x: pointerHand.x,
-                    y: pointerHand.y,
-                    color: "#38bdf8",
-                    trail: pointerHand.trail
-                });
-            }
-
-            // 3. Aktualizacja logiki gry
-            if (gameState === "PLAYING") {
-                timeLeft -= dt;
-                if (timeLeft <= 0) {
-                    timeLeft = 0;
-                    updateHUD();
-                    endGame();
-                } else {
-                    updateHUD();
-                    const spawnInterval = Math.max(0.45, 0.95 - (ROUND_DURATION - timeLeft) * 0.008);
-                    spawnTimer -= dt;
-                    if (spawnTimer <= 0 && targets.length < 7) {
-                        spawnTarget();
-                        spawnTimer = spawnInterval;
+                for (const s of ambientSparkles) {
+                    s.y -= s.sp * dt;
+                    if (s.y < -10) {
+                        s.y = m.ch + 10;
+                        s.x = Math.random() * m.cw;
                     }
-                }
-
-                for (let i = targets.length - 1; i >= 0; i--) {
-                    const t = targets[i];
-                    t.age += dt;
-                    t.x += t.vx * dt;
-                    t.y += t.vy * dt;
-
-                    if (t.x < t.radius + 10 || t.x > m.cw - t.radius - 10) t.vx *= -1;
-                    if (t.y < t.radius + 80 || t.y > m.ch - t.radius - 10) t.vy *= -1;
-
-                    if (t.age >= t.maxLife) {
-                        if (t.type !== "bomb") combo = 0;
-                        targets.splice(i, 1);
-                        continue;
-                    }
-
-                    let hit = false;
-                    for (const hand of trackedHands) {
-                        const dist = Math.hypot(hand.x - t.x, hand.y - t.y);
-                        if (dist < t.radius + 28) {
-                            handleTargetHit(t);
-                            targets.splice(i, 1);
-                            hit = true;
-                            break;
-                        }
-                    }
-                    if (hit) continue;
-                }
-            }
-
-            // 4. Rysowanie celów
-            for (const t of targets) {
-                const progress = t.age / t.maxLife;
-                const scaleIn = Math.min(1, t.age * 5);
-                const pulse = 1 + Math.sin(t.age * 10) * 0.07;
-                const r = t.radius * scaleIn * pulse;
-
-                ctx.save();
-                ctx.translate(t.x, t.y);
-                ctx.shadowBlur = 22;
-                ctx.shadowColor = t.color;
-
-                ctx.beginPath();
-                ctx.arc(0, 0, r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - progress));
-                ctx.strokeStyle = t.color;
-                ctx.lineWidth = 4;
-                ctx.stroke();
-
-                ctx.beginPath();
-                ctx.arc(0, 0, r, 0, Math.PI * 2);
-                ctx.fillStyle = t.type === "bomb" ? "rgba(159, 18, 57, 0.85)" : "rgba(15, 23, 42, 0.75)";
-                ctx.fill();
-                ctx.lineWidth = 3.5;
-                ctx.strokeStyle = "#ffffff";
-                ctx.stroke();
-
-                ctx.shadowBlur = 0;
-                ctx.fillStyle = "#ffffff";
-                ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
-                if (t.type === "bomb") {
-                    ctx.font = `bold ${Math.round(r * 0.9)}px sans-serif`;
-                    ctx.fillText("💣", 0, 2);
-                } else if (t.type === "bonus") {
-                    ctx.font = `900 ${Math.round(r * 0.65)}px Orbitron, sans-serif`;
-                    ctx.fillStyle = "#fde047";
-                    ctx.fillText("★", 0, 2);
-                } else {
+                    ctx.fillStyle = `rgba(253, 224, 71, ${0.18 + Math.abs(Math.sin(ambientTimer * 2 + s.phase)) * 0.25})`;
                     ctx.beginPath();
-                    ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
-                    ctx.fillStyle = t.color;
+                    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
                     ctx.fill();
                 }
+            }
+
+            // 4. Logika gry (spawnowanie, fizyka i kolizje)
+            if (gameState === "PLAYING") {
+                const cfg = DIFFICULTY_CONFIG[difficulty];
+                if (roundDuration > 0) {
+                    timeLeft -= dt;
+                    if (timeLeft <= 0) {
+                        timeLeft = 0;
+                        updateHUD();
+                        endGame();
+                    } else {
+                        updateHUD();
+                    }
+                }
+
+                if (gameState === "PLAYING") {
+                    spawnTimer -= dt;
+                    if (spawnTimer <= 0 && fruits.length < cfg.maxFruits) {
+                        spawnFruit();
+                        // Czasem wyrzuć 2 owoce naraz (super dla dwójki dzieci!)
+                        if (fruits.length < cfg.maxFruits && Math.random() < (difficulty === "easy" ? 0.25 : 0.42)) {
+                            spawnFruit();
+                        }
+                        spawnTimer = cfg.spawnMin + Math.random() * (cfg.spawnMax - cfg.spawnMin);
+                    }
+
+                    for (let i = fruits.length - 1; i >= 0; i--) {
+                        const f = fruits[i];
+                        f.age += dt;
+                        f.vy += f.g * dt;
+                        f.x += f.vx * dt;
+                        f.y += f.vy * dt;
+                        f.rot += f.rotSpeed * dt;
+
+                        // Delikatne odbicie od bocznych krawędzi
+                        if (f.x < f.radius + 10) {
+                            f.x = f.radius + 10;
+                            f.vx = Math.abs(f.vx) * 0.85;
+                        } else if (f.x > m.cw - f.radius - 10) {
+                            f.x = m.cw - f.radius - 10;
+                            f.vx = -Math.abs(f.vx) * 0.85;
+                        }
+
+                        // Kolizja z mieczem Gracza 1 lub Gracza 2
+                        let sliced = false;
+                        for (const sword of playerSwords) {
+                            if (checkSwordFruitCollision(sword, f, cfg.hitPad)) {
+                                handleFruitSliced(f, sword, nowSec);
+                                fruits.splice(i, 1);
+                                sliced = true;
+                                break;
+                            }
+                        }
+                        if (sliced) continue;
+
+                        // Owoc spadł poza ekran (nie karzemy ostro dzieci – combo resetuje się łagodnie)
+                        if (f.vy > 0 && f.y > m.ch + f.radius + 45) {
+                            if (f.typeId !== "bomb" && combo > 0 && difficulty !== "easy") {
+                                combo = 0;
+                                updateHUD();
+                            }
+                            fruits.splice(i, 1);
+                        }
+                    }
+                }
+            }
+
+            // 5. Rysowanie owoców i połówek
+            for (const f of fruits) {
+                drawFruit(f, nowSec);
+            }
+
+            for (let i = slicedHalves.length - 1; i >= 0; i--) {
+                const h = slicedHalves[i];
+                h.vy += h.g * dt;
+                h.x += h.vx * dt;
+                h.y += h.vy * dt;
+                h.rot += h.rotSpeed * dt;
+                h.alpha -= dt * 0.72;
+                if (h.alpha <= 0 || h.y > m.ch + h.radius + 80) {
+                    slicedHalves.splice(i, 1);
+                    continue;
+                }
+                drawSlicedHalf(h, nowSec);
+            }
+
+            // 6. Rysowanie rozbłysków cięcia
+            for (let i = slashes.length - 1; i >= 0; i--) {
+                const sl = slashes[i];
+                sl.alpha -= dt * 5.2;
+                if (sl.alpha <= 0) {
+                    slashes.splice(i, 1);
+                    continue;
+                }
+                ctx.save();
+                ctx.globalAlpha = sl.alpha;
+                ctx.translate(sl.x, sl.y);
+                ctx.rotate(sl.angle);
+                ctx.strokeStyle = sl.color;
+                ctx.lineWidth = 10 * sl.alpha;
+                ctx.lineCap = "round";
+                ctx.beginPath();
+                ctx.moveTo(-sl.length * 0.5, 0);
+                ctx.lineTo(sl.length * 0.5, 0);
+                ctx.stroke();
+                ctx.strokeStyle = "#ffffff";
+                ctx.lineWidth = 4 * sl.alpha;
+                ctx.stroke();
                 ctx.restore();
             }
 
-            // 5. Rysowanie cząsteczek eksplozji
+            // 7. Rysowanie kropelek soku i iskierek (bez kosztownego shadowBlur per cząsteczka)
             for (let i = particles.length - 1; i >= 0; i--) {
                 const p = particles[i];
+                p.vy += p.g * dt;
                 p.x += p.vx * dt;
                 p.y += p.vy * dt;
                 p.alpha -= p.decay * dt;
@@ -1009,80 +2358,105 @@
                 ctx.save();
                 ctx.globalAlpha = p.alpha;
                 ctx.fillStyle = p.color;
-                ctx.shadowBlur = 12;
-                ctx.shadowColor = p.color;
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-                ctx.fill();
+                if (p.sparkle) {
+                    ctx.translate(p.x, p.y);
+                    drawStarPath(4, p.r * 1.4, p.r * 0.45);
+                    ctx.fill();
+                } else {
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
                 ctx.restore();
             }
 
-            // 6. Rysowanie unoszących się punktów
+            // 8. Rysowanie konfetti na ekranie świętowania
+            for (let i = confetti.length - 1; i >= 0; i--) {
+                const c = confetti[i];
+                c.y += c.vy * dt;
+                c.x += (c.vx + Math.sin(nowSec * 3 + c.sway) * 45) * dt;
+                c.rot += c.rotSpeed * dt;
+                if (c.y > m.ch + 20) {
+                    if (gameState === "GAMEOVER") {
+                        c.y = -20;
+                        c.x = Math.random() * m.cw;
+                    } else {
+                        confetti.splice(i, 1);
+                        continue;
+                    }
+                }
+                ctx.save();
+                ctx.translate(c.x, c.y);
+                ctx.rotate(c.rot);
+                ctx.fillStyle = c.color;
+                ctx.fillRect(-c.w * 0.5, -c.h * 0.5, c.w, c.h);
+                ctx.restore();
+            }
+
+            // 9. Rysowanie unoszących się napisów i punktów
             for (let i = popups.length - 1; i >= 0; i--) {
                 const pop = popups[i];
+                pop.life += dt;
                 pop.y += pop.vy * dt;
-                pop.alpha -= 1.15 * dt;
+                pop.vy *= 0.96;
+                pop.alpha -= 1.05 * dt;
                 if (pop.alpha <= 0) {
                     popups.splice(i, 1);
                     continue;
                 }
+                const popScale = Math.min(1.15, 0.65 + pop.life * 4.5);
                 ctx.save();
                 ctx.globalAlpha = pop.alpha;
-                ctx.font = "900 26px Orbitron, sans-serif";
+                ctx.translate(pop.x, pop.y);
+                ctx.scale(popScale, popScale);
+                ctx.font = `700 ${pop.size}px Fredoka, Nunito, sans-serif`;
                 ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.lineWidth = 6;
+                ctx.strokeStyle = "rgba(15, 23, 42, 0.9)";
+                ctx.strokeText(pop.text, 0, 0);
                 ctx.fillStyle = pop.color;
-                ctx.shadowBlur = 12;
-                ctx.shadowColor = pop.color;
-                ctx.fillText(pop.text, pop.x, pop.y);
+                ctx.fillText(pop.text, 0, 0);
                 ctx.restore();
             }
 
-            // 7. Rysowanie neonowych kursorów dłoni i ich śladów
-            for (const hand of trackedHands) {
-                if (hand.trail.length > 1) {
-                    for (let i = 1; i < hand.trail.length; i++) {
-                        const prev = hand.trail[i - 1];
-                        const curr = hand.trail[i];
-                        const ratio = i / hand.trail.length;
-                        ctx.save();
-                        ctx.strokeStyle = hand.color;
-                        ctx.globalAlpha = ratio * 0.65;
-                        ctx.lineWidth = ratio * 18;
-                        ctx.lineCap = "round";
-                        ctx.beginPath();
-                        ctx.moveTo(prev.x, prev.y);
-                        ctx.lineTo(curr.x, curr.y);
-                        ctx.stroke();
-                        ctx.restore();
-                    }
-                }
+            // 10. Rysowanie mieczy rodzeństwa na wierzchu
+            drawSword(playerSwords[0], metrics);
+            drawSword(playerSwords[1], metrics);
 
-                ctx.save();
-                ctx.shadowBlur = 24;
-                ctx.shadowColor = hand.color;
-                ctx.beginPath();
-                ctx.arc(hand.x, hand.y, 24, 0, Math.PI * 2);
-                ctx.strokeStyle = "#ffffff";
-                ctx.lineWidth = 4;
-                ctx.stroke();
-
-                ctx.beginPath();
-                ctx.arc(hand.x, hand.y, 12, 0, Math.PI * 2);
-                ctx.fillStyle = hand.color;
-                ctx.fill();
-                ctx.restore();
-            }
-
+            ctx.restore();
             requestAnimationFrame(gameLoop);
         }
 
         // ==========================================
-        // 11. OBSŁUGA PRZYCISKÓW I TRYBU AWARYJNEGO
+        // 12. OBSŁUGA PRZYCISKÓW, USTAWIEŃ I DOTYKU
         // ==========================================
         btnStart.addEventListener("click", startGame);
         btnRestart.addEventListener("click", startGame);
         btnHudRestart.addEventListener("click", startGame);
+        btnEndEndless.addEventListener("click", endGame);
+        btnSettings.addEventListener("click", backToSettings);
         btnRetryCpu.addEventListener("click", () => initMediaPipe(true));
+
+        difficultyPicker.addEventListener("click", (e) => {
+            const btn = e.target.closest("button[data-diff]");
+            if (!btn) return;
+            initAudio();
+            playChime(659.25, 0.12, 0.12);
+            difficulty = btn.dataset.diff;
+            localStorage.setItem("neonRuchDifficulty", difficulty);
+            syncSettingsUI();
+        });
+
+        durationPicker.addEventListener("click", (e) => {
+            const btn = e.target.closest("button[data-dur]");
+            if (!btn) return;
+            initAudio();
+            playChime(783.99, 0.12, 0.12);
+            roundDuration = parseInt(btn.dataset.dur, 10);
+            localStorage.setItem("neonRuchDuration", String(roundDuration));
+            syncSettingsUI();
+        });
 
         cameraSelect.addEventListener("change", async (e) => {
             const newId = e.target.value;
@@ -1128,29 +2502,48 @@
             }
         });
 
-        function updatePointer(e) {
+        function updatePointer(e, resetPrev = false) {
             const rect = canvas.getBoundingClientRect();
             const clientX = e.touches ? e.touches[0].clientX : e.clientX;
             const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-            pointerHand.x = clientX - rect.left;
-            pointerHand.y = clientY - rect.top;
+            const nx = clientX - rect.left;
+            const ny = clientY - rect.top;
+
+            if (resetPrev) {
+                pointerState.prevX = nx;
+                pointerState.prevY = ny;
+                pointerState.angle = -Math.PI * 0.35;
+            } else {
+                const dx = nx - pointerState.x;
+                const dy = ny - pointerState.y;
+                if (Math.hypot(dx, dy) > 4) {
+                    pointerState.angle = Math.atan2(dy, dx);
+                }
+                pointerState.prevX = pointerState.x;
+                pointerState.prevY = pointerState.y;
+            }
+            pointerState.x = nx;
+            pointerState.y = ny;
         }
 
         canvas.addEventListener("pointerdown", (e) => {
             initAudio();
-            pointerHand.active = true;
-            updatePointer(e);
+            pointerState.active = true;
+            updatePointer(e, true);
         });
         canvas.addEventListener("pointermove", (e) => {
-            if (pointerHand.active) updatePointer(e);
+            if (pointerState.active) updatePointer(e, false);
         });
         window.addEventListener("pointerup", () => {
-            pointerHand.active = false;
-            pointerHand.trail = [];
+            pointerState.active = false;
+        });
+        window.addEventListener("pointercancel", () => {
+            pointerState.active = false;
         });
 
         // Start aplikacji po załadowaniu okna
         window.onload = () => {
+            updateHUD();
             initMediaPipe(false);
             requestAnimationFrame(gameLoop);
         };
