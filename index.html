@@ -57,19 +57,27 @@
     <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-5 pointer-events-none flex flex-wrap items-start justify-between gap-3">
         <!-- Statystyki gry -->
         <div class="flex flex-wrap items-center gap-2 sm:gap-4 pointer-events-auto">
-            <div class="bg-slate-900/80 backdrop-blur-md border border-cyan-400/40 rounded-2xl px-4 py-2 shadow-lg">
+            <div class="bg-slate-900/80 backdrop-blur-md border border-cyan-400/40 rounded-2xl px-3.5 py-2 shadow-lg">
                 <div class="text-[10px] sm:text-xs uppercase tracking-wider text-cyan-300 font-semibold">Punkty</div>
-                <div id="hudScore" class="font-arcade text-2xl sm:text-3xl font-black text-white neon-text-cyan">0</div>
+                <div id="hudScore" class="font-arcade text-xl sm:text-3xl font-black text-white neon-text-cyan">0</div>
             </div>
 
-            <div class="bg-slate-900/80 backdrop-blur-md border border-amber-400/40 rounded-2xl px-4 py-2 shadow-lg">
+            <div class="bg-slate-900/80 backdrop-blur-md border border-amber-400/40 rounded-2xl px-3.5 py-2 shadow-lg">
                 <div class="text-[10px] sm:text-xs uppercase tracking-wider text-amber-300 font-semibold">Czas</div>
-                <div id="hudTime" class="font-arcade text-2xl sm:text-3xl font-black text-amber-300">60</div>
+                <div id="hudTime" class="font-arcade text-xl sm:text-3xl font-black text-amber-300">60</div>
             </div>
 
-            <div id="comboBox" class="bg-slate-900/80 backdrop-blur-md border border-fuchsia-400/40 rounded-2xl px-4 py-2 shadow-lg transition-transform duration-150">
+            <div id="comboBox" class="bg-slate-900/80 backdrop-blur-md border border-fuchsia-400/40 rounded-2xl px-3.5 py-2 shadow-lg transition-transform duration-150">
                 <div class="text-[10px] sm:text-xs uppercase tracking-wider text-fuchsia-300 font-semibold">Combo</div>
-                <div id="hudCombo" class="font-arcade text-2xl sm:text-3xl font-black text-fuchsia-300 neon-text-pink">x1</div>
+                <div id="hudCombo" class="font-arcade text-xl sm:text-3xl font-black text-fuchsia-300 neon-text-pink">x1</div>
+            </div>
+
+            <div class="hidden sm:block bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-2xl px-3.5 py-2 shadow-lg">
+                <div class="text-[10px] sm:text-xs uppercase tracking-wider text-slate-400 font-semibold">Rekord</div>
+                <div id="hudBest" class="font-arcade text-xl sm:text-3xl font-black text-slate-200">0</div>
+            </div>
+        </div>
+
         <!-- Przyciski sterowania (Wybór obiektywu, Następna kamera, Lustro, Dźwięk, Pełny ekran, Restart) -->
         <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
             <select id="cameraSelect" title="Wybierz obiektyw kamery" class="bg-slate-900/85 hover:bg-slate-800 backdrop-blur-md border border-cyan-500/50 text-slate-100 rounded-xl px-2.5 py-2.5 text-xs sm:text-sm font-semibold shadow-lg max-w-[155px] sm:max-w-[210px] truncate outline-none focus:border-cyan-400">
@@ -78,7 +86,7 @@
 
             <button id="btnCamera" title="Przełącz na kolejny obiektyw" class="btn-arcade bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-slate-600 text-slate-100 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-lg">
                 <span>📷</span>
-                <span id="cameraLabel" class="hidden md:inline">Następna</span>
+                <span class="hidden md:inline">Następna</span>
             </button>
 
             <button id="btnMirror" title="Tryb lustrzany" class="btn-arcade bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-slate-600 text-slate-200 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-lg">
@@ -107,8 +115,8 @@
     </div>
 
     <!-- Ekran Startowy / Ładowania -->
-    <div id="startOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
-        <div class="w-full max-w-lg bg-slate-900/90 border-2 border-cyan-400/50 rounded-3xl p-6 sm:p-8 text-center neon-box">
+    <div id="startOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm overflow-y-auto">
+        <div class="w-full max-w-lg bg-slate-900/90 border-2 border-cyan-400/50 rounded-3xl p-6 sm:p-8 text-center neon-box my-auto">
             <div class="inline-block px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 text-xs font-bold uppercase tracking-widest mb-3">
                 Do 2 graczy (4 dłonie) • Samsung DeX / TV
             </div>
@@ -120,7 +128,7 @@
             </p>
 
             <!-- Legenda celów -->
-            <div class="grid grid-cols-3 gap-2 sm:gap-3 mb-6 text-xs sm:text-sm">
+            <div class="grid grid-cols-3 gap-2 sm:gap-3 mb-5 text-xs sm:text-sm">
                 <div class="bg-slate-800/80 border border-cyan-500/30 rounded-2xl p-3">
                     <div class="w-7 h-7 mx-auto mb-1.5 rounded-full bg-gradient-to-tr from-cyan-400 to-fuchsia-500 shadow-[0_0_12px_#22d3ee]"></div>
                     <div class="font-bold text-cyan-300">+10 pkt</div>
@@ -138,23 +146,31 @@
                 </div>
             </div>
 
-            <!-- Komunikat błędu kamery (ukryty domyślnie) -->
-            <div id="errorBox" class="hidden mb-5 p-3.5 rounded-2xl bg-rose-950/80 border border-rose-500/60 text-rose-200 text-xs sm:text-sm text-left">
-                <div class="font-bold text-rose-300 mb-1">⚠️ Problem z dostępem do kamery</div>
-                <div id="errorText"></div>
-                <div class="mt-2 text-amber-300 font-semibold">💡 Tryb awaryjny aktywny: możesz zbijać cele myszką lub dotykiem ekranu!</div>
+            <!-- Ramka diagnostyczna błędów (ukryta domyślnie) -->
+            <div id="errorBox" class="hidden mb-5 p-3.5 rounded-2xl bg-rose-950/85 border border-rose-500/70 text-rose-200 text-xs sm:text-sm text-left">
+                <div class="font-bold text-rose-300 mb-1 flex items-center gap-1.5">
+                    <span>⚠️</span>
+                    <span id="errorTitle">Diagnostyka / Problem z uruchomieniem</span>
+                </div>
+                <div id="errorText" class="font-mono text-[11px] sm:text-xs break-words bg-slate-950/60 rounded-xl p-2.5 border border-rose-500/30 text-rose-100"></div>
+                <div class="mt-2.5 text-amber-300 font-semibold text-xs">
+                    💡 Tryb awaryjny aktywny: możesz grać myszką lub dotykiem ekranu!
+                </div>
+                <button id="btnRetryCpu" class="hidden mt-3 btn-arcade w-full py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/70 text-amber-200 font-bold text-xs sm:text-sm">
+                    🔄 Ponów AI (CPU)
+                </button>
             </div>
 
             <!-- Status ładowania -->
             <div id="loadingStatus" class="mb-5 flex items-center justify-center gap-2.5 text-cyan-300 text-sm font-semibold">
-                <svg class="animate-spin h-5 w-5 text-cyan-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <svg class="animate-spin h-5 w-5 text-cyan-400 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
                 </svg>
-                <span id="loadingText">Inicjalizacja MediaPipe AI...</span>
+                <span id="loadingText">1/3 Ładowanie biblioteki...</span>
             </div>
 
-            <button id="btnStart" disabled class="btn-arcade w-full py-4 rounded-2xl font-arcade text-xl sm:text-2xl font-black tracking-wider bg-gradient-to-r from-cyan-500 to-fuchsia-500 text-white shadow-[0_0_25px_rgba(34,211,238,0.5)] disabled:opacity-40 disabled:cursor-not-allowed">
+            <button id="btnStart" disabled class="btn-arcade w-full py-4 rounded-2xl font-arcade text-lg sm:text-2xl font-black tracking-wider bg-gradient-to-r from-cyan-500 to-fuchsia-500 text-white shadow-[0_0_25px_rgba(34,211,238,0.5)] disabled:opacity-40 disabled:cursor-not-allowed">
                 START GRY
             </button>
 
@@ -195,12 +211,18 @@
         </div>
     </div>
 
-    <!-- Główny skrypt modułowy z MediaPipe -->
+    <!-- Główny skrypt gry z odporną inicjalizacją MediaPipe -->
     <script type="module">
-        import { FilesetResolver, HandLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm";
+        // ==========================================
+        // 1. STAŁE KONFIGURACYJNE MEDIAPIPE
+        // ==========================================
+        const MP_BUNDLE_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+        const MP_WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
+        const MP_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+        const STAGE_TIMEOUT_MS = 12000; // 12 sekund na każdy etap
 
         // ==========================================
-        // 1. ELEMENTY DOM I STAN APLIKACJI
+        // 2. ELEMENTY DOM I STAN APLIKACJI
         // ==========================================
         const video = document.getElementById("webcam");
         const canvas = document.getElementById("gameCanvas");
@@ -217,7 +239,9 @@
         const loadingStatus = document.getElementById("loadingStatus");
         const loadingText = document.getElementById("loadingText");
         const errorBox = document.getElementById("errorBox");
+        const errorTitle = document.getElementById("errorTitle");
         const errorText = document.getElementById("errorText");
+        const btnRetryCpu = document.getElementById("btnRetryCpu");
         const btnStart = document.getElementById("btnStart");
         const btnRestart = document.getElementById("btnRestart");
         const startBest = document.getElementById("startBest");
@@ -229,7 +253,6 @@
 
         const cameraSelect = document.getElementById("cameraSelect");
         const btnCamera = document.getElementById("btnCamera");
-        const cameraLabel = document.getElementById("cameraLabel");
         const btnMirror = document.getElementById("btnMirror");
         const mirrorLabel = document.getElementById("mirrorLabel");
         const btnSound = document.getElementById("btnSound");
@@ -239,16 +262,89 @@
         const trackingDot = document.getElementById("trackingDot");
         const trackingText = document.getElementById("trackingText");
 
-        // Konfiguracja kamery i śledzenia (domyślnie kamera tylna, zapamiętywanie w localStorage)
+        // Stan kamery i MediaPipe
         let handLandmarker = null;
+        let mpDelegateUsed = "";
         let videoDevices = [];
         let selectedDeviceId = localStorage.getItem("neonRuchDeviceId") || "";
-        let facingMode = "environment"; // domyślnie kamera tylna (szerszy kadr przed TV)
+        let facingMode = "environment"; // domyślnie kamera tylna
         const savedMirror = localStorage.getItem("neonRuchMirror");
         let mirrorMode = savedMirror !== null ? savedMirror === "true" : false;
         let soundEnabled = true;
         let cameraActive = false;
         let lastVideoTime = -1;
+
+        // Stan gry
+        const ROUND_DURATION = 60;
+        let gameState = "MENU"; // MENU | PLAYING | GAMEOVER
+        let score = 0;
+        let highScore = parseInt(localStorage.getItem("neonRuchBest") || "0", 10) || 0;
+        let timeLeft = ROUND_DURATION;
+        let combo = 0;
+        let maxCombo = 1;
+        let totalHits = 0;
+        let spawnTimer = 0;
+        let lastFrameTime = performance.now();
+
+        let targets = [];
+        let particles = [];
+        let popups = [];
+
+        const HAND_COLORS = ["#22d3ee", "#e879f9", "#4ade80", "#fbbf24"];
+        let trackedHands = [];
+        const handTrails = [[], [], [], []];
+        const pointerHand = { active: false, x: 0, y: 0, trail: [] };
+
+        hudBest.textContent = highScore;
+        startBest.textContent = highScore;
+
+        // ==========================================
+        // 3. GLOBALNA DIAGNOSTYKA BŁĘDÓW
+        // ==========================================
+        function showDiagnosticError(title, details, allowRetryCpu = false) {
+            errorTitle.textContent = title;
+            errorText.textContent = details;
+            errorBox.classList.remove("hidden");
+            btnRetryCpu.classList.toggle("hidden", !allowRetryCpu);
+            loadingStatus.classList.add("hidden");
+            btnStart.disabled = false;
+            btnStart.textContent = "START GRY (tryb dotyk/mysz)";
+            trackingDot.className = "w-2.5 h-2.5 rounded-full bg-rose-500";
+            trackingText.textContent = "Tryb dotyk / mysz";
+        }
+
+        window.onerror = (message, source, lineno, colno) => {
+            showDiagnosticError(
+                "Błąd skryptu (window.onerror)",
+                `${message} (${source || "inline"}:${lineno}:${colno})`,
+                true
+            );
+        };
+
+        window.addEventListener("unhandledrejection", (event) => {
+            const reason = event.reason ? (event.reason.message || String(event.reason)) : "Nieznany błąd obietnicy";
+            showDiagnosticError("Nieobsłużony błąd asynchroniczny", reason, true);
+        });
+
+        function withTimeout(promise, ms, stageName) {
+            let timerId;
+            const timeoutPromise = new Promise((_, reject) => {
+                timerId = setTimeout(() => {
+                    reject(new Error(`Przekroczono czas (${ms / 1000}s) na etapie: ${stageName}`));
+                }, ms);
+            });
+            return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timerId));
+        }
+
+        // ==========================================
+        // 4. RESPONSYWNY CANVAS I SYNCHRONIZACJA UI
+        // ==========================================
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener("resize", resizeCanvas);
+        resizeCanvas();
 
         function syncMirrorUI() {
             mirrorLabel.textContent = mirrorMode ? "Lustro: WŁ" : "Lustro: WYŁ";
@@ -260,6 +356,147 @@
             btnMirror.classList.toggle("text-slate-200", !mirrorMode);
         }
         syncMirrorUI();
+
+        // ==========================================
+        // 5. SYNTETYCZNE DŹWIĘKI (WEB AUDIO API)
+        // ==========================================
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioContextClass) audioCtx = new AudioContextClass();
+            }
+            if (audioCtx && audioCtx.state === "suspended") {
+                audioCtx.resume().catch(() => {});
+            }
+        }
+
+        function playTone(freq, duration, type = "sine", gainValue = 0.15, freqEnd = null) {
+            if (!soundEnabled || !audioCtx) return;
+            try {
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (freqEnd !== null) {
+                    osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
+                }
+                gain.gain.setValueAtTime(gainValue, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + duration);
+            } catch (_) {}
+        }
+
+        function playHitSound(currentCombo) {
+            const base = 420 + Math.min(currentCombo, 12) * 35;
+            playTone(base, 0.12, "triangle", 0.18, base * 1.35);
+        }
+
+        function playBonusSound() {
+            playTone(660, 0.1, "sine", 0.18, 990);
+            setTimeout(() => playTone(990, 0.16, "triangle", 0.18, 1320), 75);
+        }
+
+        function playBombSound() {
+            playTone(150, 0.28, "sawtooth", 0.22, 45);
+        }
+
+        function playGameOverSound() {
+            playTone(520, 0.15, "triangle", 0.16, 440);
+            setTimeout(() => playTone(440, 0.18, "triangle", 0.16, 330), 140);
+            setTimeout(() => playTone(330, 0.3, "triangle", 0.16, 220), 300);
+        }
+
+        // ==========================================
+        // 6. INICJALIZACJA MEDIAPIPE (GPU -> CPU)
+        // ==========================================
+        async function createHandLandmarkerWithDelegate(HandLandmarkerClass, vision, delegate) {
+            return await withTimeout(
+                HandLandmarkerClass.createFromOptions(vision, {
+                    baseOptions: {
+                        modelAssetPath: MP_MODEL_URL,
+                        delegate
+                    },
+                    runningMode: "VIDEO",
+                    numHands: 4,
+                    minHandDetectionConfidence: 0.45,
+                    minHandPresenceConfidence: 0.45,
+                    minTrackingConfidence: 0.45
+                }),
+                STAGE_TIMEOUT_MS,
+                `Uruchamianie modelu (${delegate})`
+            );
+        }
+
+        async function initMediaPipe(forceCpu = false) {
+            errorBox.classList.add("hidden");
+            btnRetryCpu.classList.add("hidden");
+            loadingStatus.classList.remove("hidden");
+            btnStart.disabled = true;
+            btnStart.textContent = "START GRY";
+
+            try {
+                // Etap 1/3: Import biblioteki ESM
+                loadingText.textContent = "1/3 Ładowanie biblioteki...";
+                trackingText.textContent = "1/3 Ładowanie biblioteki...";
+                const visionModule = await withTimeout(
+                    import(MP_BUNDLE_URL),
+                    STAGE_TIMEOUT_MS,
+                    "1/3 Ładowanie biblioteki MediaPipe"
+                );
+                const { FilesetResolver, HandLandmarker } = visionModule;
+
+                // Etap 2/3: Inicjalizacja WASM
+                loadingText.textContent = "2/3 Inicjalizacja WASM...";
+                trackingText.textContent = "2/3 Inicjalizacja WASM...";
+                const vision = await withTimeout(
+                    FilesetResolver.forVisionTasks(MP_WASM_URL),
+                    STAGE_TIMEOUT_MS,
+                    "2/3 Inicjalizacja WASM"
+                );
+
+                // Etap 3/3: Uruchamianie modelu (GPU z automatycznym fallbackiem na CPU)
+                if (!forceCpu) {
+                    loadingText.textContent = "3/3 Uruchamianie modelu (GPU)...";
+                    trackingText.textContent = "3/3 Model AI (GPU)...";
+                    try {
+                        handLandmarker = await createHandLandmarkerWithDelegate(HandLandmarker, vision, "GPU");
+                        mpDelegateUsed = "GPU";
+                    } catch (gpuErr) {
+                        console.warn("GPU nie powiodło się, przełączanie na CPU:", gpuErr);
+                        loadingText.textContent = "3/3 GPU zawiodło – przełączanie na CPU...";
+                        trackingText.textContent = "3/3 Przełączanie na CPU...";
+                        handLandmarker = await createHandLandmarkerWithDelegate(HandLandmarker, vision, "CPU");
+                        mpDelegateUsed = "CPU";
+                    }
+                } else {
+                    loadingText.textContent = "3/3 Uruchamianie modelu (CPU)...";
+                    trackingText.textContent = "3/3 Model AI (CPU)...";
+                    handLandmarker = await createHandLandmarkerWithDelegate(HandLandmarker, vision, "CPU");
+                    mpDelegateUsed = "CPU";
+                }
+
+                // Po udanym załadowaniu AI uruchamiamy kamerę
+                await startCamera(selectedDeviceId);
+            } catch (err) {
+                console.error("Błąd inicjalizacji MediaPipe:", err);
+                handLandmarker = null;
+                showDiagnosticError(
+                    "Nie udało się uruchomić MediaPipe AI",
+                    err && err.message ? err.message : String(err),
+                    true
+                );
+            }
+        }
+
+        // ==========================================
+        // 7. OBSŁUGA KAMERY I WIELU OBIEKTYWÓW
+        // ==========================================
         async function populateCameraList(activeDeviceId = "") {
             try {
                 const devices = await navigator.mediaDevices.enumerateDevices();
@@ -304,16 +541,17 @@
         }
 
         async function startCamera(requestedDeviceId = selectedDeviceId) {
-            loadingText.textContent = "Uruchamianie kamery...";
+            loadingText.textContent = "Uruchamianie kamery tylnej...";
             if (video.srcObject) {
                 video.srcObject.getTracks().forEach(t => t.stop());
             }
 
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                showCameraError(
-                    "Przeglądarka blokuje kamerę. Pamiętaj, że dostęp do kamery wymaga bezpiecznego połączenia HTTPS (lub localhost)."
+                showDiagnosticError(
+                    "Brak dostępu do API kamery",
+                    "Przeglądarka blokuje getUserMedia. Upewnij się, że strona działa przez HTTPS (lub localhost).",
+                    false
                 );
-                enableFallbackReady();
                 return;
             }
 
@@ -324,42 +562,47 @@
             };
 
             let stream = null;
+            let lastCamErr = null;
+
             try {
-                // Próba uruchomienia wybranego deviceId lub domyślnej kamery tylnej
                 const videoConstraints = requestedDeviceId
                     ? { ...baseVideoConstraints, deviceId: { exact: requestedDeviceId } }
                     : { ...baseVideoConstraints, facingMode: { ideal: facingMode } };
 
-                stream = await navigator.mediaDevices.getUserMedia({
-                    video: videoConstraints,
-                    audio: false
-                });
+                stream = await withTimeout(
+                    navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false }),
+                    STAGE_TIMEOUT_MS,
+                    "Dostęp do kamery"
+                );
             } catch (primaryErr) {
-                // Fallback: jeśli zapisany deviceId wygasł, spróbuj kamery tylnej (environment)
+                lastCamErr = primaryErr;
                 if (requestedDeviceId) {
                     try {
                         selectedDeviceId = "";
                         localStorage.removeItem("neonRuchDeviceId");
-                        stream = await navigator.mediaDevices.getUserMedia({
-                            video: { ...baseVideoConstraints, facingMode: { ideal: "environment" } },
-                            audio: false
-                        });
+                        stream = await withTimeout(
+                            navigator.mediaDevices.getUserMedia({
+                                video: { ...baseVideoConstraints, facingMode: { ideal: "environment" } },
+                                audio: false
+                            }),
+                            STAGE_TIMEOUT_MS,
+                            "Dostęp do kamery (fallback)"
+                        );
                     } catch (fallbackErr) {
-                        console.error("Błąd kamery (fallback):", fallbackErr);
+                        lastCamErr = fallbackErr;
                     }
-                } else {
-                    console.error("Błąd kamery:", primaryErr);
                 }
             }
 
             if (!stream) {
                 cameraActive = false;
-                let msg = "Odmówiono dostępu do kamery lub nie znaleziono urządzenia.";
+                let msg = lastCamErr && lastCamErr.message
+                    ? lastCamErr.message
+                    : "Odmówiono dostępu do kamery lub nie znaleziono urządzenia.";
                 if (window.location.protocol !== "https:" && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
                     msg = "Brak połączenia HTTPS! Przeglądarki na telefonie wymagają HTTPS, aby uruchomić kamerę.";
                 }
-                showCameraError(msg);
-                enableFallbackReady();
+                showDiagnosticError("Problem z dostępem do kamery", msg, false);
                 return;
             }
 
@@ -367,7 +610,7 @@
                 video.srcObject = stream;
                 await video.play();
 
-                // Automatyczne ustawienie minimalnego zoomu (najszerszy kąt), jeśli obiektyw to wspiera
+                // Automatyczne ustawienie minimalnego zoomu (najszerszy kąt)
                 const track = stream.getVideoTracks()[0];
                 let activeDeviceId = "";
                 if (track) {
@@ -390,79 +633,23 @@
                     }
                 }
 
-                // Pobranie pełnej listy obiektywów już po uzyskaniu uprawnień
                 await populateCameraList(activeDeviceId);
 
                 cameraActive = true;
                 errorBox.classList.add("hidden");
                 loadingStatus.classList.add("hidden");
                 btnStart.disabled = false;
+                btnStart.textContent = "START GRY";
                 trackingDot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]";
-                trackingText.textContent = "Kamera aktywna • Pomachaj dłonią";
+                trackingText.textContent = `AI (${mpDelegateUsed}) • Pokaż dłonie`;
             } catch (err) {
                 console.error("Błąd odtwarzania wideo:", err);
-                showCameraError("Nie udało się uruchomić podglądu z kamery.");
-                enableFallbackReady();
+                showDiagnosticError("Błąd podglądu kamery", err && err.message ? err.message : String(err), false);
             }
-        }
-
-        async function startCamera() {
-            loadingText.textContent = "Uruchamianie kamery...";
-            if (video.srcObject) {
-                video.srcObject.getTracks().forEach(t => t.stop());
-            }
-
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                showCameraError(
-                    "Przeglądarka blokuje kamerę. Pamiętaj, że dostęp do kamery wymaga bezpiecznego połączenia HTTPS (lub localhost)."
-                );
-                enableFallbackReady();
-                return;
-            }
-
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    video: {
-                        facingMode: { ideal: facingMode },
-                        width: { ideal: 1280 },
-                        height: { ideal: 720 }
-                    },
-                    audio: false
-                });
-                video.srcObject = stream;
-                await video.play();
-                cameraActive = true;
-                errorBox.classList.add("hidden");
-                loadingStatus.classList.add("hidden");
-                btnStart.disabled = false;
-                trackingDot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]";
-                trackingText.textContent = "Kamera aktywna • Pomachaj dłonią";
-            } catch (err) {
-                console.error("Błąd kamery:", err);
-                cameraActive = false;
-                let msg = "Odmówiono dostępu do kamery lub nie znaleziono urządzenia.";
-                if (window.location.protocol !== "https:" && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
-                    msg = "Brak połączenia HTTPS! Przeglądarki na telefonie wymagają HTTPS, aby uruchomić kamerę.";
-                }
-                showCameraError(msg);
-                enableFallbackReady();
-            }
-        }
-
-        function showCameraError(msg) {
-            errorText.textContent = msg;
-            errorBox.classList.remove("hidden");
-            trackingDot.className = "w-2.5 h-2.5 rounded-full bg-rose-500";
-            trackingText.textContent = "Tryb dotyk / mysz";
-        }
-
-        function enableFallbackReady() {
-            loadingStatus.classList.add("hidden");
-            btnStart.disabled = false;
         }
 
         // ==========================================
-        // 4. OBLICZANIE POZYCJI WIDEO (OBJECT-COVER)
+        // 8. OBLICZANIE POZYCJI WIDEO (OBJECT-COVER)
         // ==========================================
         function getVideoDrawMetrics() {
             const cw = canvas.width;
@@ -478,7 +665,7 @@
         }
 
         // ==========================================
-        // 5. LOGIKA GRY (CELE, CZĄSTECZKI, KOLIZJE)
+        // 9. LOGIKA GRY (CELE, CZĄSTECZKI, KOLIZJE)
         // ==========================================
         function startGame() {
             initAudio();
@@ -630,7 +817,6 @@
                     createPopup(t.x, t.y, `+${gained}${comboLabel}`, t.color);
                 }
 
-                // Lekka animacja kafelka combo
                 comboBox.style.transform = "scale(1.12)";
                 setTimeout(() => { comboBox.style.transform = "scale(1)"; }, 120);
             }
@@ -638,7 +824,7 @@
         }
 
         // ==========================================
-        // 6. GŁÓWNA PĘTLA GRY I RENDEROWANIE
+        // 10. GŁÓWNA PĘTLA GRY I RENDEROWANIE
         // ==========================================
         function gameLoop(now) {
             const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
@@ -657,7 +843,6 @@
                 ctx.drawImage(video, m.dx, m.dy, m.dw, m.dh);
                 ctx.restore();
 
-                // Przyciemnienie obrazu kamery dla lepszego kontrastu neonów
                 ctx.fillStyle = "rgba(2, 6, 23, 0.42)";
                 ctx.fillRect(0, 0, m.cw, m.ch);
             } else {
@@ -672,35 +857,38 @@
             trackedHands = [];
             if (cameraActive && handLandmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
                 lastVideoTime = video.currentTime;
-                const results = handLandmarker.detectForVideo(video, now);
-                if (results && results.landmarks) {
-                    results.landmarks.forEach((landmarks, idx) => {
-                        if (idx >= 4) return;
-                        // Landmark 9 = środek dłoni (bardzo stabilny punkt)
-                        const lm = landmarks[9];
-                        const rawX = m.dx + lm.x * m.dw;
-                        const x = mirrorMode ? m.cw - rawX : rawX;
-                        const y = m.dy + lm.y * m.dh;
+                try {
+                    const results = handLandmarker.detectForVideo(video, now);
+                    if (results && results.landmarks) {
+                        results.landmarks.forEach((landmarks, idx) => {
+                            if (idx >= 4) return;
+                            // Landmark 9 = środek dłoni
+                            const lm = landmarks[9];
+                            const rawX = m.dx + lm.x * m.dw;
+                            const x = mirrorMode ? m.cw - rawX : rawX;
+                            const y = m.dy + lm.y * m.dh;
 
-                        handTrails[idx].push({ x, y });
-                        if (handTrails[idx].length > 10) handTrails[idx].shift();
+                            handTrails[idx].push({ x, y });
+                            if (handTrails[idx].length > 10) handTrails[idx].shift();
 
-                        trackedHands.push({
-                            x, y,
-                            color: HAND_COLORS[idx % HAND_COLORS.length],
-                            trail: handTrails[idx]
+                            trackedHands.push({
+                                x, y,
+                                color: HAND_COLORS[idx % HAND_COLORS.length],
+                                trail: handTrails[idx]
+                            });
                         });
-                    });
 
-                    // Czyszczenie śladów nieaktywnych dłoni
-                    for (let i = results.landmarks.length; i < 4; i++) {
-                        if (handTrails[i].length > 0) handTrails[i].shift();
+                        for (let i = results.landmarks.length; i < 4; i++) {
+                            if (handTrails[i].length > 0) handTrails[i].shift();
+                        }
+
+                        const count = results.landmarks.length;
+                        trackingText.textContent = count > 0
+                            ? `AI (${mpDelegateUsed}) • Dłonie: ${count}`
+                            : `AI (${mpDelegateUsed}) • Pokaż dłonie`;
                     }
-
-                    const count = results.landmarks.length;
-                    trackingText.textContent = count > 0
-                        ? `Wykryto dłonie: ${count}`
-                        : "Kamera aktywna • Pokaż dłonie";
+                } catch (detectErr) {
+                    console.warn("Błąd detekcji klatki:", detectErr);
                 }
             }
 
@@ -725,7 +913,6 @@
                     endGame();
                 } else {
                     updateHUD();
-                    // Szybsze pojawianie się celów pod koniec rundy
                     const spawnInterval = Math.max(0.45, 0.95 - (ROUND_DURATION - timeLeft) * 0.008);
                     spawnTimer -= dt;
                     if (spawnTimer <= 0 && targets.length < 7) {
@@ -734,14 +921,12 @@
                     }
                 }
 
-                // Aktualizacja celów i kolizji
                 for (let i = targets.length - 1; i >= 0; i--) {
                     const t = targets[i];
                     t.age += dt;
                     t.x += t.vx * dt;
                     t.y += t.vy * dt;
 
-                    // Odbijanie od krawędzi
                     if (t.x < t.radius + 10 || t.x > m.cw - t.radius - 10) t.vx *= -1;
                     if (t.y < t.radius + 80 || t.y > m.ch - t.radius - 10) t.vy *= -1;
 
@@ -751,7 +936,6 @@
                         continue;
                     }
 
-                    // Kolizja z każdą wykrytą dłonią
                     let hit = false;
                     for (const hand of trackedHands) {
                         const dist = Math.hypot(hand.x - t.x, hand.y - t.y);
@@ -775,19 +959,15 @@
 
                 ctx.save();
                 ctx.translate(t.x, t.y);
-
-                // Zewnętrzna poświata
                 ctx.shadowBlur = 22;
                 ctx.shadowColor = t.color;
 
-                // Pierścień czasu życia
                 ctx.beginPath();
                 ctx.arc(0, 0, r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - progress));
                 ctx.strokeStyle = t.color;
                 ctx.lineWidth = 4;
                 ctx.stroke();
 
-                // Wypełnienie celu
                 ctx.beginPath();
                 ctx.arc(0, 0, r, 0, Math.PI * 2);
                 ctx.fillStyle = t.type === "bomb" ? "rgba(159, 18, 57, 0.85)" : "rgba(15, 23, 42, 0.75)";
@@ -796,7 +976,6 @@
                 ctx.strokeStyle = "#ffffff";
                 ctx.stroke();
 
-                // Ikona / tekst w środku
                 ctx.shadowBlur = 0;
                 ctx.fillStyle = "#ffffff";
                 ctx.textAlign = "center";
@@ -860,7 +1039,6 @@
 
             // 7. Rysowanie neonowych kursorów dłoni i ich śladów
             for (const hand of trackedHands) {
-                // Ślad ruchu
                 if (hand.trail.length > 1) {
                     for (let i = 1; i < hand.trail.length; i++) {
                         const prev = hand.trail[i - 1];
@@ -879,7 +1057,6 @@
                     }
                 }
 
-                // Główny pierścień dłoni
                 ctx.save();
                 ctx.shadowBlur = 24;
                 ctx.shadowColor = hand.color;
@@ -900,11 +1077,12 @@
         }
 
         // ==========================================
-        // 7. OBSŁUGA PRZYCISKÓW I TRYBU AWARYJNEGO
+        // 11. OBSŁUGA PRZYCISKÓW I TRYBU AWARYJNEGO
         // ==========================================
         btnStart.addEventListener("click", startGame);
         btnRestart.addEventListener("click", startGame);
         btnHudRestart.addEventListener("click", startGame);
+        btnRetryCpu.addEventListener("click", () => initMediaPipe(true));
 
         cameraSelect.addEventListener("change", async (e) => {
             const newId = e.target.value;
@@ -950,7 +1128,6 @@
             }
         });
 
-        // Obsługa myszy / dotyku jako awaryjnego kontrolera
         function updatePointer(e) {
             const rect = canvas.getBoundingClientRect();
             const clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -974,7 +1151,7 @@
 
         // Start aplikacji po załadowaniu okna
         window.onload = () => {
-            initMediaPipe();
+            initMediaPipe(false);
             requestAnimationFrame(gameLoop);
         };
     </script>
