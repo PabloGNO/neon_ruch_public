@@ -388,7 +388,7 @@
         // ==========================================
         // 1. STAŁE KONFIGURACYJNE MEDIAPIPE I GRY
         // ==========================================
-        const APP_VERSION = "v2.2";
+        const APP_VERSION = "v2.3";
         const MP_BUNDLE_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
         const MP_WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
         const MP_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
@@ -1281,6 +1281,28 @@
             const lw = lwVis ? mapLandmark(lwRaw, m) : le;
             const rw = rwVis ? mapLandmark(rwRaw, m) : re;
 
+            // Punkty końca dłoni z PoseLandmarker (17/18 mały palec, 19/20 wskazujący)
+            const lpRaw = landmarks[17];
+            const rpRaw = landmarks[18];
+            const liRaw = landmarks[19];
+            const riRaw = landmarks[20];
+
+            const getHandTip = (pinkyRaw, indexRaw) => {
+                const pVis = isLandmarkVisible(pinkyRaw, 0.18);
+                const iVis = isLandmarkVisible(indexRaw, 0.18);
+                if (pVis && iVis) {
+                    const p = mapLandmark(pinkyRaw, m);
+                    const idx = mapLandmark(indexRaw, m);
+                    return { x: (p.x + idx.x) * 0.5, y: (p.y + idx.y) * 0.5 };
+                }
+                if (iVis) return mapLandmark(indexRaw, m);
+                if (pVis) return mapLandmark(pinkyRaw, m);
+                return null;
+            };
+
+            const lTip = getHandTip(lpRaw, liRaw);
+            const rTip = getHandTip(rpRaw, riRaw);
+
             let hiltX = shoulderMid.x;
             let hiltY = shoulderMid.y - shoulderWidth * 0.15;
             let angle = -Math.PI / 2;
@@ -1289,37 +1311,63 @@
             if (lwVis && rwVis) {
                 const wristDist = Math.hypot(lw.x - rw.x, lw.y - rw.y);
                 if (wristDist < shoulderWidth * 1.45) {
-                    // Dziecko trzyma obie rączki razem (nawet jeśli palce są splecione/niewidoczne!)
+                    // Rękojeść stabilnie na środku złączonych nadgarstków (linia barki → łokcie → nadgarstki)
                     hiltX = (lw.x + rw.x) * 0.5;
                     hiltY = (lw.y + rw.y) * 0.5;
                     isClaspedTwoHands = true;
-                    const elbowMid = { x: (le.x + re.x) * 0.5, y: (le.y + re.y) * 0.5 };
-                    const vx = hiltX - elbowMid.x;
-                    const vy = hiltY - elbowMid.y;
-                    if (Math.hypot(vx, vy) > 12) {
-                        angle = Math.atan2(vy, vx);
+
+                    // Kąt ostrza bezpośrednio z wektora nadgarstek → koniec dłoni (17–20)
+                    let tipX = null;
+                    let tipY = null;
+                    if (lTip && rTip) {
+                        tipX = (lTip.x + rTip.x) * 0.5;
+                        tipY = (lTip.y + rTip.y) * 0.5;
+                    } else if (lTip || rTip) {
+                        const t = lTip || rTip;
+                        tipX = t.x;
+                        tipY = t.y;
+                    }
+
+                    const handLen = tipX !== null ? Math.hypot(tipX - hiltX, tipY - hiltY) : 0;
+                    if (handLen > Math.max(8, shoulderWidth * 0.08)) {
+                        angle = Math.atan2(tipY - hiltY, tipX - hiltX);
                     } else {
-                        angle = Math.atan2(hiltY - shoulderMid.y, hiltX - shoulderMid.x);
+                        // Fallback na przedramię, gdy końce dłoni chwilowo znikną
+                        const elbowMid = { x: (le.x + re.x) * 0.5, y: (le.y + re.y) * 0.5 };
+                        const vx = hiltX - elbowMid.x;
+                        const vy = hiltY - elbowMid.y;
+                        if (Math.hypot(vx, vy) > 12) {
+                            angle = Math.atan2(vy, vx);
+                        } else {
+                            angle = Math.atan2(hiltY - shoulderMid.y, hiltX - shoulderMid.x);
+                        }
                     }
                 } else {
-                    // Ręce rozstawione: wybierz wyżej uniesioną dłoń, aby miecz nigdy nie znikał
+                    // Ręce rozstawione: wyżej uniesiona dłoń trzyma miecz
                     const useLeft = lw.y <= rw.y;
                     const w = useLeft ? lw : rw;
                     const el = useLeft ? le : re;
+                    const tip = useLeft ? lTip : rTip;
                     hiltX = w.x;
                     hiltY = w.y;
-                    if (Math.hypot(w.x - el.x, w.y - el.y) > 10) {
+                    if (tip && Math.hypot(tip.x - w.x, tip.y - w.y) > Math.max(8, shoulderWidth * 0.08)) {
+                        angle = Math.atan2(tip.y - w.y, tip.x - w.x);
+                    } else if (Math.hypot(w.x - el.x, w.y - el.y) > 10) {
                         angle = Math.atan2(w.y - el.y, w.x - el.x);
                     } else {
                         angle = Math.atan2(w.y - shoulderMid.y, w.x - shoulderMid.x);
                     }
                 }
             } else if (lwVis || rwVis) {
-                const w = lwVis ? lw : rw;
-                const el = lwVis ? le : re;
+                const useLeft = lwVis;
+                const w = useLeft ? lw : rw;
+                const el = useLeft ? le : re;
+                const tip = useLeft ? lTip : rTip;
                 hiltX = w.x;
                 hiltY = w.y;
-                if (Math.hypot(w.x - el.x, w.y - el.y) > 10) {
+                if (tip && Math.hypot(tip.x - w.x, tip.y - w.y) > Math.max(8, shoulderWidth * 0.08)) {
+                    angle = Math.atan2(tip.y - w.y, tip.x - w.x);
+                } else if (Math.hypot(w.x - el.x, w.y - el.y) > 10) {
                     angle = Math.atan2(w.y - el.y, w.x - el.x);
                 } else {
                     angle = Math.atan2(w.y - shoulderMid.y, w.x - shoulderMid.x);
@@ -1778,7 +1826,7 @@
             }
 
             if (fruit.typeId === "ice_berry") {
-                slowMoTimer = 4.5;
+                slowMoTimer = 3.5;
                 snowflakes = [];
                 for (let k = 0; k < 36; k++) {
                     snowflakes.push({
@@ -1791,7 +1839,7 @@
                 }
                 playFrostSound();
                 spawnJuice(fruit.x, fruit.y, "#bae6fd", 26, true);
-                createPopup(fruit.x, fruit.y, "❄️ ZAMROŻENIE! WOLNIEJ!", "#bae6fd", 36);
+                createPopup(fruit.x, fruit.y, "❄️ ZAMROŻENIE! STOP!", "#bae6fd", 36);
             } else if (fruit.typeId === "golden_star") {
                 playGoldenSound();
                 spawnJuice(fruit.x, fruit.y, "#fde047", 30, true);
@@ -2542,6 +2590,17 @@
             ctx.rotate(fruit.rot);
             const scaleIn = Math.min(1, fruit.age * 7);
             ctx.scale(scaleIn, scaleIn);
+            if (slowMoTimer > 0 && gameState === "PLAYING") {
+                ctx.save();
+                ctx.shadowBlur = 18;
+                ctx.shadowColor = "#38bdf8";
+                ctx.strokeStyle = "rgba(186, 230, 253, 0.9)";
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.arc(0, 0, fruit.radius * 1.12, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
             drawFruitBody(fruit.typeId, fruit.radius, 0, time);
             ctx.restore();
         }
@@ -2673,42 +2732,156 @@
         }
 
         function drawZoneFloor(c, m) {
-            const bandY = m.ch * 0.88;
-            const bandH = m.ch - bandY;
+            const cw = m.cw;
+            const ch = m.ch;
+            const floorY = ch * 0.78;
+            const isAvatars = viewMode === "avatars";
+
             c.save();
-            // Lewa strefa (Gracz 1)
-            const lGrad = c.createLinearGradient(0, m.ch * 0.55, 0, m.ch);
-            lGrad.addColorStop(0, "rgba(0,0,0,0)");
-            lGrad.addColorStop(1, playerSwords[0].color + "2b");
-            c.fillStyle = lGrad;
-            c.fillRect(0, m.ch * 0.55, m.cw * 0.45, m.ch * 0.45);
 
-            // Prawa strefa (Gracz 2)
-            const rGrad = c.createLinearGradient(0, m.ch * 0.55, 0, m.ch);
-            rGrad.addColorStop(0, "rgba(0,0,0,0)");
-            rGrad.addColorStop(1, playerSwords[1].color + "2b");
-            c.fillStyle = rGrad;
-            c.fillRect(m.cw * 0.55, m.ch * 0.55, m.cw * 0.45, m.ch * 0.45);
+            // Bajkowe tło Dojo / Ogród Owocowy (widoczne w trybie Awatary)
+            if (isAvatars) {
+                // Ciepły księżyc na niebie
+                const moonX = cw * 0.5;
+                const moonY = ch * 0.22;
+                const moonR = Math.max(36, Math.min(82, ch * 0.095));
+                const mGlow = c.createRadialGradient(moonX, moonY, moonR * 0.4, moonX, moonY, moonR * 2.5);
+                mGlow.addColorStop(0, "rgba(254, 240, 138, 0.35)");
+                mGlow.addColorStop(1, "rgba(254, 240, 138, 0)");
+                c.fillStyle = mGlow;
+                c.beginPath();
+                c.arc(moonX, moonY, moonR * 2.5, 0, Math.PI * 2);
+                c.fill();
+                c.fillStyle = "#fef9c3";
+                c.beginPath();
+                c.arc(moonX, moonY, moonR, 0, Math.PI * 2);
+                c.fill();
 
-            // Delikatna przerywana linia rozdzielająca środek (strefa bossa)
-            c.strokeStyle = "rgba(255, 255, 255, 0.14)";
+                // Miękkie wzgórza w oddali
+                c.fillStyle = "#162447";
+                c.beginPath();
+                c.moveTo(0, floorY);
+                c.quadraticCurveTo(cw * 0.22, ch * 0.54, cw * 0.48, floorY);
+                c.quadraticCurveTo(cw * 0.76, ch * 0.52, cw, floorY);
+                c.closePath();
+                c.fill();
+
+                c.fillStyle = "#14532d";
+                c.beginPath();
+                c.moveTo(0, floorY);
+                c.quadraticCurveTo(cw * 0.16, ch * 0.65, cw * 0.36, floorY);
+                c.quadraticCurveTo(cw * 0.64, ch * 0.63, cw * 0.85, floorY);
+                c.quadraticCurveTo(cw * 0.94, ch * 0.69, cw, floorY);
+                c.closePath();
+                c.fill();
+
+                // Bambusy po lewej i prawej krawędzi
+                const drawBamboo = (bx, scale) => {
+                    c.fillStyle = "#166534";
+                    const segW = Math.max(10, 16 * scale);
+                    c.fillRect(bx - segW * 0.5, ch * 0.12, segW, floorY - ch * 0.12);
+                    c.fillStyle = "#22c55e";
+                    for (let y = ch * 0.2; y < floorY; y += 54 * scale) {
+                        c.fillRect(bx - segW * 0.65, y, segW * 1.3, 4);
+                        c.beginPath();
+                        c.ellipse(bx + segW * 1.4, y - 6, 18 * scale, 6 * scale, -0.35, 0, Math.PI * 2);
+                        c.fill();
+                        c.beginPath();
+                        c.ellipse(bx - segW * 1.4, y - 14, 15 * scale, 5 * scale, 0.35, 0, Math.PI * 2);
+                        c.fill();
+                    }
+                };
+                drawBamboo(cw * 0.035, 0.95);
+                drawBamboo(cw * 0.068, 0.72);
+                drawBamboo(cw * 0.965, 0.95);
+                drawBamboo(cw * 0.932, 0.72);
+
+                // Drewniana podłoga dojo z deskami
+                const woodGrad = c.createLinearGradient(0, floorY, 0, ch);
+                woodGrad.addColorStop(0, "#78350f");
+                woodGrad.addColorStop(0.25, "#92400e");
+                woodGrad.addColorStop(1, "#451a03");
+                c.fillStyle = woodGrad;
+                c.fillRect(0, floorY, cw, ch - floorY);
+
+                // Linie desek
+                c.strokeStyle = "rgba(255, 237, 213, 0.14)";
+                c.lineWidth = 2;
+                c.beginPath();
+                c.moveTo(0, floorY);
+                c.lineTo(cw, floorY);
+                c.stroke();
+                for (let i = 1; i < 6; i++) {
+                    const lx = (cw / 6) * i;
+                    c.beginPath();
+                    c.moveTo(lx, floorY);
+                    c.lineTo(cw * 0.5 + (lx - cw * 0.5) * 1.35, ch);
+                    c.stroke();
+                }
+
+                // Ciepłe lampiony w rogach
+                const drawLantern = (lx, ly) => {
+                    c.strokeStyle = "#451a03";
+                    c.lineWidth = 3;
+                    c.beginPath();
+                    c.moveTo(lx, 0);
+                    c.lineTo(lx, ly - 18);
+                    c.stroke();
+                    const lg = c.createRadialGradient(lx, ly, 4, lx, ly, 36);
+                    lg.addColorStop(0, "rgba(254, 240, 138, 0.65)");
+                    lg.addColorStop(1, "rgba(251, 146, 60, 0)");
+                    c.fillStyle = lg;
+                    c.beginPath();
+                    c.arc(lx, ly, 36, 0, Math.PI * 2);
+                    c.fill();
+                    c.fillStyle = "#f97316";
+                    c.beginPath();
+                    c.ellipse(lx, ly, 16, 21, 0, 0, Math.PI * 2);
+                    c.fill();
+                    c.fillStyle = "#78350f";
+                    c.fillRect(lx - 9, ly - 22, 18, 5);
+                    c.fillRect(lx - 8, ly + 18, 16, 4);
+                };
+                drawLantern(cw * 0.14, ch * 0.14);
+                drawLantern(cw * 0.86, ch * 0.14);
+            }
+
+            // Kolorowe maty strefowe dla Gracza 1 (lewa) i Gracza 2 (prawa)
+            const matY = floorY + 8;
+            const matH = ch - matY - 12;
+            c.fillStyle = playerSwords[0].color + (isAvatars ? "36" : "24");
+            c.strokeStyle = playerSwords[0].color + "77";
             c.lineWidth = 2.5;
-            c.setLineDash([10, 12]);
             c.beginPath();
-            c.moveTo(m.cw * 0.5, m.ch * 0.18);
-            c.lineTo(m.cw * 0.5, m.ch - 14);
+            c.roundRect(cw * 0.04, matY, cw * 0.39, Math.max(24, matH), 14);
+            c.fill();
+            c.stroke();
+
+            c.fillStyle = playerSwords[1].color + (isAvatars ? "36" : "24");
+            c.strokeStyle = playerSwords[1].color + "77";
+            c.beginPath();
+            c.roundRect(cw * 0.57, matY, cw * 0.39, Math.max(24, matH), 14);
+            c.fill();
+            c.stroke();
+
+            // Delikatna linia środkowa (strefa bossa)
+            c.strokeStyle = "rgba(255, 255, 255, 0.16)";
+            c.lineWidth = 2;
+            c.setLineDash([8, 12]);
+            c.beginPath();
+            c.moveTo(cw * 0.5, ch * 0.22);
+            c.lineTo(cw * 0.5, ch - 18);
             c.stroke();
             c.setLineDash([]);
 
-            // Podpisy stref na dole (dyskretne)
             if (gameState === "PLAYING" || gameState === "COUNTDOWN") {
-                c.font = `700 ${Math.max(12, Math.min(18, Math.round(m.ch * 0.022)))}px Fredoka, Nunito, sans-serif`;
+                c.font = `700 ${Math.max(12, Math.min(18, Math.round(ch * 0.024)))}px Fredoka, Nunito, sans-serif`;
                 c.textAlign = "center";
-                c.globalAlpha = 0.5;
+                c.globalAlpha = 0.78;
                 c.fillStyle = playerSwords[0].color;
-                c.fillText("GRACZ 1", m.cw * 0.24, bandY + bandH * 0.42);
+                c.fillText("GRACZ 1", cw * 0.235, matY + Math.max(18, matH * 0.45));
                 c.fillStyle = playerSwords[1].color;
-                c.fillText("GRACZ 2", m.cw * 0.76, bandY + bandH * 0.42);
+                c.fillText("GRACZ 2", cw * 0.765, matY + Math.max(18, matH * 0.45));
             }
             c.restore();
         }
@@ -2716,64 +2889,99 @@
         function drawAvatar(sword, c) {
             if (!sword.pose || sword.alpha <= 0.05) return;
             const p = sword.pose;
-            const sw = Math.max(36, p.shoulderWidth);
-            const headR = Math.max(20, Math.min(56, sw * 0.46));
-            const torsoH = sw * 1.15;
+            // Normalizowane proporcje względem szerokości barków (bez małej lewitującej głowy!)
+            const sw = Math.max(52, Math.min(170, p.shoulderWidth));
+            const headR = sw * 0.44;
+            const torsoW = sw * 0.96;
+            const torsoH = sw * 1.12;
+            const neckW = headR * 0.46;
+            const neckTop = p.nose.y + headR * 0.65;
+            const shoulderY = Math.max(p.shoulderMid.y, neckTop + headR * 0.22);
+            const armW = Math.max(14, sw * 0.22);
 
             c.save();
-            c.globalAlpha = sword.alpha * 0.94;
+            c.globalAlpha = sword.alpha * 0.96;
 
-            // Ramiona prowadzące z barków do łokci i do rękojeści miecza
-            c.strokeStyle = "#1e293b";
-            c.lineWidth = Math.max(14, sw * 0.24);
-            c.lineCap = "round";
-            c.lineJoin = "round";
-            c.beginPath();
-            c.moveTo(p.ls.x, p.ls.y);
-            c.lineTo(p.le.x, p.le.y);
-            c.lineTo(sword.hiltX, sword.hiltY);
-            c.moveTo(p.rs.x, p.rs.y);
-            c.lineTo(p.re.x, p.re.y);
-            c.lineTo(sword.hiltX, sword.hiltY);
-            c.stroke();
+            // Szyja łącząca głowę z tułowiem
+            c.fillStyle = "#fde68a";
+            c.fillRect(p.nose.x - neckW * 0.5, neckTop - 4, neckW, shoulderY - neckTop + 14);
 
+            // Falujące wstążki opaski ninja za głową
+            const tailDir = sword.id === 0 ? -1 : 1;
+            const sway = Math.sin(performance.now() * 0.008 + sword.id) * 10;
             c.strokeStyle = sword.color;
-            c.lineWidth = Math.max(8, sw * 0.14);
+            c.lineWidth = Math.max(8, headR * 0.28);
+            c.lineCap = "round";
+            c.beginPath();
+            c.moveTo(p.nose.x + tailDir * headR * 0.75, p.nose.y - headR * 0.28);
+            c.quadraticCurveTo(
+                p.nose.x + tailDir * headR * 1.55,
+                p.nose.y - headR * 0.1 + sway,
+                p.nose.x + tailDir * headR * 2.05,
+                p.nose.y + headR * 0.35 + sway
+            );
             c.stroke();
 
-            // Tułów (tunika małego rycerza/ninja)
+            // Tułów (tunika małego ninja/samuraja z paskiem i kołnierzem)
             c.fillStyle = "#1e293b";
             c.strokeStyle = sword.color;
-            c.lineWidth = Math.max(3, sw * 0.06);
+            c.lineWidth = Math.max(3.5, sw * 0.055);
             c.beginPath();
-            c.roundRect(p.shoulderMid.x - sw * 0.56, p.shoulderMid.y - sw * 0.06, sw * 1.12, torsoH, sw * 0.34);
+            c.roundRect(p.shoulderMid.x - torsoW * 0.5, shoulderY - 4, torsoW, torsoH, [sw * 0.28, sw * 0.28, sw * 0.18, sw * 0.18]);
             c.fill();
             c.stroke();
 
-            // Pas w kolorze złotym
-            c.fillStyle = "#fbbf24";
-            c.fillRect(p.shoulderMid.x - sw * 0.54, p.shoulderMid.y + torsoH * 0.55, sw * 1.08, Math.max(6, sw * 0.11));
+            // Kołnierz kimono (kształt V)
+            c.strokeStyle = sword.color;
+            c.lineWidth = Math.max(5, sw * 0.085);
+            c.lineCap = "round";
+            c.beginPath();
+            c.moveTo(p.shoulderMid.x - torsoW * 0.24, shoulderY);
+            c.lineTo(p.shoulderMid.x, shoulderY + torsoH * 0.42);
+            c.lineTo(p.shoulderMid.x + torsoW * 0.24, shoulderY);
+            c.stroke();
 
-            // Głowa z opaską ninja w kolorze miecza
+            // Złoty pas i węzeł
+            const beltY = shoulderY + torsoH * 0.58;
+            c.fillStyle = "#fbbf24";
+            c.fillRect(p.shoulderMid.x - torsoW * 0.49, beltY, torsoW * 0.98, Math.max(8, sw * 0.13));
+            c.beginPath();
+            c.arc(p.shoulderMid.x, beltY + Math.max(4, sw * 0.065), Math.max(6, sw * 0.10), 0, Math.PI * 2);
+            c.fill();
+
+            // Głowa (proporcjonalna do barków!)
+            c.save();
             c.translate(p.nose.x, p.nose.y);
             c.fillStyle = "#fde68a";
-            c.strokeStyle = sword.color;
-            c.lineWidth = Math.max(3, headR * 0.12);
+            c.strokeStyle = "#f59e0b";
+            c.lineWidth = 3;
             c.beginPath();
             c.arc(0, 0, headR, 0, Math.PI * 2);
             c.fill();
             c.stroke();
 
-            // Opaska
-            c.fillStyle = sword.color;
+            // Włosy ninja na czubku głowy
+            c.fillStyle = "#0f172a";
             c.beginPath();
-            c.roundRect(-headR * 1.02, -headR * 0.58, headR * 2.04, headR * 0.38, headR * 0.18);
+            c.arc(0, -headR * 0.12, headR * 1.02, Math.PI * 1.08, Math.PI * 1.92);
+            c.closePath();
             c.fill();
 
-            // Oczka i uśmiech
+            // Opaska ninja w kolorze miecza
+            c.fillStyle = sword.color;
+            c.beginPath();
+            c.roundRect(-headR * 1.03, -headR * 0.48, headR * 2.06, headR * 0.34, headR * 0.16);
+            c.fill();
+            // Metalowa plakietka na środku opaski
+            c.fillStyle = "#e2e8f0";
+            c.beginPath();
+            c.roundRect(-headR * 0.30, -headR * 0.43, headR * 0.60, headR * 0.24, 5);
+            c.fill();
+
+            // Oczka i radosny uśmiech
             const ex = headR * 0.32;
-            const ey = headR * 0.06;
-            const er = Math.max(3, headR * 0.14);
+            const ey = headR * 0.12;
+            const er = Math.max(3.5, headR * 0.13);
             c.fillStyle = "#0f172a";
             c.beginPath();
             c.arc(-ex, ey, er, 0, Math.PI * 2);
@@ -2781,14 +2989,46 @@
             c.fill();
             c.fillStyle = "#ffffff";
             c.beginPath();
-            c.arc(-ex - er * 0.3, ey - er * 0.3, er * 0.36, 0, Math.PI * 2);
-            c.arc(ex - er * 0.3, ey - er * 0.3, er * 0.36, 0, Math.PI * 2);
+            c.arc(-ex - er * 0.28, ey - er * 0.28, er * 0.36, 0, Math.PI * 2);
+            c.arc(ex - er * 0.28, ey - er * 0.28, er * 0.36, 0, Math.PI * 2);
             c.fill();
             c.strokeStyle = "#0f172a";
-            c.lineWidth = Math.max(2, headR * 0.08);
+            c.lineWidth = Math.max(2.5, headR * 0.075);
             c.lineCap = "round";
             c.beginPath();
             c.arc(0, ey + headR * 0.14, headR * 0.24, 0.15 * Math.PI, 0.85 * Math.PI);
+            c.stroke();
+            c.restore();
+
+            // Rękawy / ramiona prowadzące do rękojeści miecza
+            const lsx = p.shoulderMid.x - torsoW * 0.42;
+            const rsx = p.shoulderMid.x + torsoW * 0.42;
+            c.lineCap = "round";
+            c.lineJoin = "round";
+            c.strokeStyle = "#1e293b";
+            c.lineWidth = armW;
+            c.beginPath();
+            c.moveTo(lsx, shoulderY + sw * 0.12);
+            c.lineTo(p.le.x, p.le.y);
+            c.lineTo(sword.hiltX, sword.hiltY);
+            c.moveTo(rsx, shoulderY + sw * 0.12);
+            c.lineTo(p.re.x, p.re.y);
+            c.lineTo(sword.hiltX, sword.hiltY);
+            c.stroke();
+
+            // Kolorowy akcent na rękawach
+            c.strokeStyle = sword.color;
+            c.lineWidth = armW * 0.42;
+            c.stroke();
+
+            // Dłonie (piąstki) ściskające rękojeść miecza
+            const fistR = Math.max(9, armW * 0.56);
+            c.fillStyle = "#fde68a";
+            c.strokeStyle = sword.color;
+            c.lineWidth = 3;
+            c.beginPath();
+            c.arc(sword.hiltX, sword.hiltY, fistR, 0, Math.PI * 2);
+            c.fill();
             c.stroke();
 
             c.restore();
@@ -2926,7 +3166,7 @@
                     slowMoTimer = Math.max(0, slowMoTimer - dt);
                     if (slowMoTimer === 0) updateHUD();
                 }
-                const fruitSpeedScale = slowMoTimer > 0 ? 0.48 : 1.0;
+                const fruitSpeedScale = slowMoTimer > 0 ? 0.0 : 1.0;
                 const fruitDt = dt * fruitSpeedScale;
 
                 if (roundDuration > 0) {
