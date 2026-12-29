@@ -405,7 +405,7 @@
         // ==========================================
         // 1. STAŁE KONFIGURACYJNE MEDIAPIPE I GRY
         // ==========================================
-        const APP_VERSION = "v2.5";
+        const APP_VERSION = "v2.6";
         const MP_BUNDLE_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
         const MP_WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
         const MP_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
@@ -659,7 +659,9 @@
                 trail: [],
                 lastSliceTime: -10,
                 initializedPos: false,
-                pose: null
+                pose: null,
+                lAngle: -Math.PI * 0.6,
+                rAngle: -Math.PI * 0.4
             };
         }
 
@@ -2778,8 +2780,8 @@
         function drawSword(sword, metrics, c = ctx) {
             if (sword.alpha <= 0.02 || !sword.initializedPos) return;
 
-            // 1. Wstęga śladu cięcia (slash trail)
-            if (sword.trail.length > 1) {
+            // 1. Wstęga śladu cięcia (slash trail) — w trybie mysz/dotyk (w trybie obu rąk unikamy skakania między rękami)
+            if (!sword.pose && sword.trail.length > 1) {
                 for (let i = 1; i < sword.trail.length; i++) {
                     const prev = sword.trail[i - 1];
                     const curr = sword.trail[i];
@@ -2800,17 +2802,23 @@
 
             const gSize = Math.max(95, Math.min(200, metrics.bladeLength * 0.72));
 
-            // 2. Rękawice z podwójnym ostrzem energii na OBU nadgarstkach (gdy wykryta sylwetka)
+            // 2. Rękawice z podwójnym ostrzem energii na OBU nadgarstkach (z mocnym wygładzaniem kąta!)
             if (sword.pose) {
                 const p = sword.pose;
-                const lAngle = Math.hypot(p.lw.x - p.le.x, p.lw.y - p.le.y) > 8
-                    ? Math.atan2(p.lw.y - p.le.y, p.lw.x - p.le.x)
-                    : -Math.PI * 0.6;
-                const rAngle = Math.hypot(p.rw.x - p.re.x, p.rw.y - p.re.y) > 8
-                    ? Math.atan2(p.rw.y - p.re.y, p.rw.x - p.re.x)
-                    : -Math.PI * 0.4;
-                drawEnergyGauntlet(c, p.lw.x, p.lw.y, lAngle, sword.color, sword.alpha, gSize);
-                drawEnergyGauntlet(c, p.rw.x, p.rw.y, rAngle, sword.color, sword.alpha, gSize);
+                const lLen = Math.hypot(p.lw.x - p.le.x, p.lw.y - p.le.y);
+                const rLen = Math.hypot(p.rw.x - p.re.x, p.rw.y - p.re.y);
+
+                if (lLen > 24) {
+                    const targetL = Math.atan2(p.lw.y - p.le.y, p.lw.x - p.le.x);
+                    sword.lAngle = lerpAngleAdaptive(sword.lAngle, targetL, 0.07, 0.09, 0.45, 0.75);
+                }
+                if (rLen > 24) {
+                    const targetR = Math.atan2(p.rw.y - p.re.y, p.rw.x - p.re.x);
+                    sword.rAngle = lerpAngleAdaptive(sword.rAngle, targetR, 0.07, 0.09, 0.45, 0.75);
+                }
+
+                drawEnergyGauntlet(c, p.lw.x, p.lw.y, sword.lAngle, sword.color, sword.alpha, gSize);
+                drawEnergyGauntlet(c, p.rw.x, p.rw.y, sword.rAngle, sword.color, sword.alpha, gSize);
             } else {
                 // Tryb mysz / dotyk (pojedyncza rękawica)
                 drawEnergyGauntlet(c, sword.hiltX, sword.hiltY, sword.angle, sword.color, sword.alpha, gSize);
