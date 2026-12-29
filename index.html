@@ -332,8 +332,12 @@
                 </div>
             </div>
 
-            <!-- Przełączniki: Lustro, Dźwięk, Pełny ekran -->
-            <div class="grid grid-cols-3 gap-2 mb-3">
+            <!-- Przełączniki: Widok, Lustro, Dźwięk, Pełny ekran -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
+                <button id="btnViewMode" type="button" class="btn-bouncy flex flex-col items-center justify-center gap-1 rounded-2xl border border-amber-300/60 bg-amber-950/50 py-2.5 px-1.5 text-xs font-bold text-amber-100">
+                    <span id="viewModeIcon" class="text-lg leading-none">🥷</span>
+                    <span id="viewModeLabel">Widok: Awatary</span>
+                </button>
                 <button id="btnMirror" type="button" class="btn-bouncy flex flex-col items-center justify-center gap-1 rounded-2xl border border-slate-600 bg-slate-900/80 py-2.5 px-1.5 text-xs font-bold text-slate-200">
                     <span class="text-lg leading-none">🪞</span>
                     <span id="mirrorLabel">Lustro: WYŁ</span>
@@ -384,10 +388,10 @@
         // ==========================================
         // 1. STAŁE KONFIGURACYJNE MEDIAPIPE I GRY
         // ==========================================
-        const APP_VERSION = "v2.1";
+        const APP_VERSION = "v2.2";
         const MP_BUNDLE_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
         const MP_WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
-        const MP_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+        const MP_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
         const STAGE_TIMEOUT_MS = 12000;
 
         const SWORD_SIZE_CONFIG = {
@@ -528,6 +532,9 @@
 
         const cameraSelect = document.getElementById("cameraSelect");
         const btnCamera = document.getElementById("btnCamera");
+        const btnViewMode = document.getElementById("btnViewMode");
+        const viewModeIcon = document.getElementById("viewModeIcon");
+        const viewModeLabel = document.getElementById("viewModeLabel");
         const btnMirror = document.getElementById("btnMirror");
         const mirrorLabel = document.getElementById("mirrorLabel");
         const btnSound = document.getElementById("btnSound");
@@ -547,18 +554,20 @@
             el.textContent = APP_VERSION;
         });
 
-        // Stan kamery i MediaPipe
-        let handLandmarker = null;
+        // Stan kamery i MediaPipe (PoseLandmarker lite — 2 sylwetki z 2–4 m!)
+        let poseLandmarker = null;
         let mpDelegateUsed = "";
         let videoDevices = [];
         let selectedDeviceId = localStorage.getItem("neonRuchDeviceId") || "";
         let facingMode = "environment";
         const savedMirror = localStorage.getItem("neonRuchMirror");
         let mirrorMode = savedMirror !== null ? savedMirror === "true" : false;
+        let viewMode = localStorage.getItem("neonRuchViewMode") || "avatars"; // "avatars" | "camera"
+        if (viewMode !== "avatars" && viewMode !== "camera") viewMode = "avatars";
         let soundEnabled = true;
         let cameraActive = false;
         let lastVideoTime = -1;
-        let latestCameraGrips = []; // Utrzymywane między klatkami 60fps, aby miecze nie migały!
+        let latestCameraGrips = []; // Utrzymywane między klatkami 60fps, aby miecze i awatary nie migały!
 
         // Ustawienia graczy (zapisywane w localStorage)
         let p1Color = localStorage.getItem("neonRuchP1Color") || "#22d3ee";
@@ -625,7 +634,8 @@
                 swooshCooldown: 0,
                 trail: [],
                 lastSliceTime: -10,
-                initializedPos: false
+                initializedPos: false,
+                pose: null
             };
         }
 
@@ -715,6 +725,18 @@
             btnMirror.classList.toggle("border-slate-600", !mirrorMode);
             btnMirror.classList.toggle("bg-slate-900/80", !mirrorMode);
             btnMirror.classList.toggle("text-slate-200", !mirrorMode);
+        }
+
+        function syncViewModeUI() {
+            const isAvatars = viewMode === "avatars";
+            viewModeIcon.textContent = isAvatars ? "🥷" : "📷";
+            viewModeLabel.textContent = isAvatars ? "Widok: Awatary" : "Widok: Kamera";
+            btnViewMode.classList.toggle("border-amber-300/70", isAvatars);
+            btnViewMode.classList.toggle("bg-amber-950/55", isAvatars);
+            btnViewMode.classList.toggle("text-amber-100", isAvatars);
+            btnViewMode.classList.toggle("border-cyan-400/70", !isAvatars);
+            btnViewMode.classList.toggle("bg-cyan-950/75", !isAvatars);
+            btnViewMode.classList.toggle("text-cyan-100", !isAvatars);
         }
 
         function syncSoundUI() {
@@ -819,6 +841,7 @@
         }
 
         syncMirrorUI();
+        syncViewModeUI();
         syncSoundUI();
         syncSettingsUI();
 
@@ -967,21 +990,21 @@
         // ==========================================
         // 6. INICJALIZACJA MEDIAPIPE (GPU -> CPU)
         // ==========================================
-        async function createHandLandmarkerWithDelegate(HandLandmarkerClass, vision, delegate) {
+        async function createPoseLandmarkerWithDelegate(PoseLandmarkerClass, vision, delegate) {
             return await withTimeout(
-                HandLandmarkerClass.createFromOptions(vision, {
+                PoseLandmarkerClass.createFromOptions(vision, {
                     baseOptions: {
                         modelAssetPath: MP_MODEL_URL,
                         delegate
                     },
                     runningMode: "VIDEO",
-                    numHands: 4,
-                    minHandDetectionConfidence: 0.35,
-                    minHandPresenceConfidence: 0.35,
+                    numPoses: 2,
+                    minPoseDetectionConfidence: 0.35,
+                    minPosePresenceConfidence: 0.35,
                     minTrackingConfidence: 0.35
                 }),
                 STAGE_TIMEOUT_MS,
-                `Uruchamianie modelu (${delegate})`
+                `Uruchamianie modelu sylwetki (${delegate})`
             );
         }
 
@@ -1000,7 +1023,7 @@
                     STAGE_TIMEOUT_MS,
                     "1/3 Ładowanie biblioteki MediaPipe"
                 );
-                const { FilesetResolver, HandLandmarker } = visionModule;
+                const { FilesetResolver, PoseLandmarker } = visionModule;
 
                 loadingText.textContent = "2/3 Inicjalizacja WASM...";
                 trackingText.textContent = "2/3 Inicjalizacja WASM...";
@@ -1011,29 +1034,29 @@
                 );
 
                 if (!forceCpu) {
-                    loadingText.textContent = "3/3 Uruchamianie modelu (GPU)...";
+                    loadingText.textContent = "3/3 Uruchamianie AI sylwetki (GPU)...";
                     trackingText.textContent = "3/3 Model AI (GPU)...";
                     try {
-                        handLandmarker = await createHandLandmarkerWithDelegate(HandLandmarker, vision, "GPU");
+                        poseLandmarker = await createPoseLandmarkerWithDelegate(PoseLandmarker, vision, "GPU");
                         mpDelegateUsed = "GPU";
                     } catch (gpuErr) {
                         console.warn("GPU nie powiodło się, przełączanie na CPU:", gpuErr);
                         loadingText.textContent = "3/3 GPU zawiodło – przełączanie na CPU...";
                         trackingText.textContent = "3/3 Przełączanie na CPU...";
-                        handLandmarker = await createHandLandmarkerWithDelegate(HandLandmarker, vision, "CPU");
+                        poseLandmarker = await createPoseLandmarkerWithDelegate(PoseLandmarker, vision, "CPU");
                         mpDelegateUsed = "CPU";
                     }
                 } else {
-                    loadingText.textContent = "3/3 Uruchamianie modelu (CPU)...";
+                    loadingText.textContent = "3/3 Uruchamianie AI sylwetki (CPU)...";
                     trackingText.textContent = "3/3 Model AI (CPU)...";
-                    handLandmarker = await createHandLandmarkerWithDelegate(HandLandmarker, vision, "CPU");
+                    poseLandmarker = await createPoseLandmarkerWithDelegate(PoseLandmarker, vision, "CPU");
                     mpDelegateUsed = "CPU";
                 }
 
                 await startCamera(selectedDeviceId);
             } catch (err) {
-                console.error("Błąd inicjalizacji MediaPipe:", err);
-                handLandmarker = null;
+                console.error("Błąd inicjalizacji MediaPipe Pose:", err);
+                poseLandmarker = null;
                 showDiagnosticError(
                     "Nie udało się uruchomić MediaPipe AI",
                     err && err.message ? err.message : String(err),
@@ -1223,139 +1246,110 @@
             return { x: vx / len, y: vy / len, len };
         }
 
-        function extractHandInfo(landmarks, m) {
-            const p0 = mapLandmark(landmarks[0], m);  // nadgarstek
-            const p5 = mapLandmark(landmarks[5], m);  // nasada wskazującego
-            const p9 = mapLandmark(landmarks[9], m);  // nasada środkowego
-            const p12 = mapLandmark(landmarks[12], m); // czubek środkowego
-            const p17 = mapLandmark(landmarks[17], m); // nasada małego
-
-            const palm = {
-                x: (p0.x + p5.x + p9.x + p17.x) * 0.25,
-                y: (p0.y + p5.y + p9.y + p17.y) * 0.25
-            };
-
-            const rawSize = Math.hypot(p9.x - p0.x, p9.y - p0.y);
-            const handSize = Math.max(24, rawSize);
-
-            const w2p = normalizeVec(p9.x - p0.x, p9.y - p0.y);
-            const p2i = normalizeVec(p5.x - p17.x, p5.y - p17.y);
-            const isFist = Math.hypot(p12.x - p0.x, p12.y - p0.y) < handSize * 1.45;
-
-            return {
-                palm,
-                handSize,
-                w2p: { x: w2p.x, y: w2p.y },
-                w2pLen: w2p.len,
-                p2i: { x: p2i.x, y: p2i.y },
-                p2iLen: p2i.len,
-                isFist
-            };
+        function isLandmarkVisible(lm, minVis = 0.22) {
+            return lm && (typeof lm.visibility !== "number" || lm.visibility >= minVis);
         }
 
-        function makeSingleHandGrip(h) {
-            let angle = null;
-            if (h.isFist && h.p2iLen > h.handSize * 0.25) {
-                angle = Math.atan2(h.p2i.y, h.p2i.x);
-            } else if (h.w2pLen > h.handSize * 0.25) {
-                angle = Math.atan2(h.w2p.y, h.w2p.x);
-            }
-            return {
-                x: h.palm.x,
-                y: h.palm.y,
-                angle,
-                isClaspedTwoHands: false
-            };
+        function lerpPt(a, b, alpha) {
+            return { x: a.x + (b.x - a.x) * alpha, y: a.y + (b.y - a.y) * alpha };
         }
 
-        function makeClaspedGrip(h1, h2) {
-            const x = (h1.palm.x + h2.palm.x) * 0.5;
-            const y = (h1.palm.y + h2.palm.y) * 0.5;
+        function extractPoseGrip(landmarks, m) {
+            const noseRaw = landmarks[0];
+            const lsRaw = landmarks[11];
+            const rsRaw = landmarks[12];
+            const leRaw = landmarks[13];
+            const reRaw = landmarks[14];
+            const lwRaw = landmarks[15];
+            const rwRaw = landmarks[16];
 
-            // Porównaj zgodność dwóch ułożeń: dłonie razem (w2p) vs złączone pięści jak rękojeść miecza (p2i)
-            const wSumX = h1.w2p.x + h2.w2p.x;
-            const wSumY = h1.w2p.y + h2.w2p.y;
-            const wMag = Math.hypot(wSumX, wSumY);
+            if (!lsRaw || !rsRaw) return null;
 
-            const pSumX = h1.p2i.x + h2.p2i.x;
-            const pSumY = h1.p2i.y + h2.p2i.y;
-            const pMag = Math.hypot(pSumX, pSumY);
+            const ls = mapLandmark(lsRaw, m);
+            const rs = mapLandmark(rsRaw, m);
+            const shoulderMid = { x: (ls.x + rs.x) * 0.5, y: (ls.y + rs.y) * 0.5 };
+            const shoulderWidth = Math.max(30, Math.hypot(rs.x - ls.x, rs.y - ls.y));
 
-            let angle = null;
-            if (wMag > 0.45 && wMag >= pMag) {
-                angle = Math.atan2(wSumY, wSumX);
-            } else if (pMag > 0.45 && pMag > wMag) {
-                angle = Math.atan2(pSumY, pSumX);
-            }
+            const nose = isLandmarkVisible(noseRaw, 0.15)
+                ? mapLandmark(noseRaw, m)
+                : { x: shoulderMid.x, y: shoulderMid.y - shoulderWidth * 0.72 };
+            const le = isLandmarkVisible(leRaw, 0.18) ? mapLandmark(leRaw, m) : lerpPt(ls, shoulderMid, 0.35);
+            const re = isLandmarkVisible(reRaw, 0.18) ? mapLandmark(reRaw, m) : lerpPt(rs, shoulderMid, 0.35);
 
-            return {
-                x,
-                y,
-                angle,
-                isClaspedTwoHands: true
-            };
-        }
+            const lwVis = isLandmarkVisible(lwRaw, 0.20);
+            const rwVis = isLandmarkVisible(rwRaw, 0.20);
+            const lw = lwVis ? mapLandmark(lwRaw, m) : le;
+            const rw = rwVis ? mapLandmark(rwRaw, m) : re;
 
-        function handDist(h1, h2) {
-            return Math.hypot(h1.palm.x - h2.palm.x, h1.palm.y - h2.palm.y);
-        }
+            let hiltX = shoulderMid.x;
+            let hiltY = shoulderMid.y - shoulderWidth * 0.15;
+            let angle = -Math.PI / 2;
+            let isClaspedTwoHands = false;
 
-        function clusterHandsIntoGrips(hands, m) {
-            const minDim = Math.min(m.cw, m.ch);
-            const claspThreshold = (h1, h2) => Math.max((h1.handSize + h2.handSize) * 1.9, minDim * 0.20);
-
-            if (hands.length === 0) return [];
-            if (hands.length === 1) return [makeSingleHandGrip(hands[0])];
-
-            if (hands.length === 2) {
-                if (handDist(hands[0], hands[1]) <= claspThreshold(hands[0], hands[1])) {
-                    return [makeClaspedGrip(hands[0], hands[1])];
-                }
-                return [makeSingleHandGrip(hands[0]), makeSingleHandGrip(hands[1])];
-            }
-
-            if (hands.length === 3) {
-                // Znajdź najbliższą parę dłoni
-                const pairs = [[0, 1, 2], [0, 2, 1], [1, 2, 0]];
-                let best = pairs[0];
-                let bestD = Infinity;
-                for (const p of pairs) {
-                    const d = handDist(hands[p[0]], hands[p[1]]);
-                    if (d < bestD) {
-                        bestD = d;
-                        best = p;
+            if (lwVis && rwVis) {
+                const wristDist = Math.hypot(lw.x - rw.x, lw.y - rw.y);
+                if (wristDist < shoulderWidth * 1.45) {
+                    // Dziecko trzyma obie rączki razem (nawet jeśli palce są splecione/niewidoczne!)
+                    hiltX = (lw.x + rw.x) * 0.5;
+                    hiltY = (lw.y + rw.y) * 0.5;
+                    isClaspedTwoHands = true;
+                    const elbowMid = { x: (le.x + re.x) * 0.5, y: (le.y + re.y) * 0.5 };
+                    const vx = hiltX - elbowMid.x;
+                    const vy = hiltY - elbowMid.y;
+                    if (Math.hypot(vx, vy) > 12) {
+                        angle = Math.atan2(vy, vx);
+                    } else {
+                        angle = Math.atan2(hiltY - shoulderMid.y, hiltX - shoulderMid.x);
+                    }
+                } else {
+                    // Ręce rozstawione: wybierz wyżej uniesioną dłoń, aby miecz nigdy nie znikał
+                    const useLeft = lw.y <= rw.y;
+                    const w = useLeft ? lw : rw;
+                    const el = useLeft ? le : re;
+                    hiltX = w.x;
+                    hiltY = w.y;
+                    if (Math.hypot(w.x - el.x, w.y - el.y) > 10) {
+                        angle = Math.atan2(w.y - el.y, w.x - el.x);
+                    } else {
+                        angle = Math.atan2(w.y - shoulderMid.y, w.x - shoulderMid.x);
                     }
                 }
-                const hA = hands[best[0]];
-                const hB = hands[best[1]];
-                const hC = hands[best[2]];
-                const thresh = Math.max(claspThreshold(hA, hB), minDim * 0.30);
-                if (bestD <= thresh) {
-                    return [makeClaspedGrip(hA, hB), makeSingleHandGrip(hC)];
+            } else if (lwVis || rwVis) {
+                const w = lwVis ? lw : rw;
+                const el = lwVis ? le : re;
+                hiltX = w.x;
+                hiltY = w.y;
+                if (Math.hypot(w.x - el.x, w.y - el.y) > 10) {
+                    angle = Math.atan2(w.y - el.y, w.x - el.x);
+                } else {
+                    angle = Math.atan2(w.y - shoulderMid.y, w.x - shoulderMid.x);
                 }
-                return [makeClaspedGrip(hA, hB), makeSingleHandGrip(hC)];
+            } else {
+                return null;
             }
 
-            // 4 dłonie: przetestuj wszystkie 3 sposoby podziału na 2 pary i wybierz najmniejszą sumę odległości
-            const partitions = [
-                [[0, 1], [2, 3]],
-                [[0, 2], [1, 3]],
-                [[0, 3], [1, 2]]
-            ];
-            let bestPart = partitions[0];
-            let bestSum = Infinity;
-            for (const part of partitions) {
-                const d1 = handDist(hands[part[0][0]], hands[part[0][1]]);
-                const d2 = handDist(hands[part[1][0]], hands[part[1][1]]);
-                if (d1 + d2 < bestSum) {
-                    bestSum = d1 + d2;
-                    bestPart = part;
-                }
-            }
-            return [
-                makeClaspedGrip(hands[bestPart[0][0]], hands[bestPart[0][1]]),
-                makeClaspedGrip(hands[bestPart[1][0]], hands[bestPart[1][1]])
-            ];
+            return {
+                x: hiltX,
+                y: hiltY,
+                angle,
+                isClaspedTwoHands,
+                pose: { nose, ls, rs, le, re, lw, rw, shoulderMid, shoulderWidth }
+            };
+        }
+
+        function lerpPose(prev, next, alpha) {
+            if (!prev) return next;
+            return {
+                nose: lerpPt(prev.nose, next.nose, alpha),
+                ls: lerpPt(prev.ls, next.ls, alpha),
+                rs: lerpPt(prev.rs, next.rs, alpha),
+                le: lerpPt(prev.le, next.le, alpha),
+                re: lerpPt(prev.re, next.re, alpha),
+                lw: lerpPt(prev.lw, next.lw, alpha),
+                rw: lerpPt(prev.rw, next.rw, alpha),
+                shoulderMid: lerpPt(prev.shoulderMid, next.shoulderMid, alpha),
+                shoulderWidth: prev.shoulderWidth + (next.shoulderWidth - prev.shoulderWidth) * alpha
+            };
         }
 
         function lerpAngle(current, target, alpha) {
@@ -1392,6 +1386,7 @@
                 sword.active = true;
                 sword.graceTimer = 0.42;
                 sword.isClaspedTwoHands = grip.isClaspedTwoHands;
+                sword.pose = grip.pose ? lerpPose(sword.pose, grip.pose, 0.45) : null;
                 sword.alpha = Math.min(1, sword.alpha + dt * 9);
             } else {
                 if (sword.graceTimer > 0) {
@@ -1400,6 +1395,7 @@
                 } else {
                     sword.active = false;
                     sword.isClaspedTwoHands = false;
+                    sword.pose = null;
                     sword.alpha = Math.max(0, sword.alpha - dt * 5);
                     if (sword.alpha <= 0.02) {
                         sword.initializedPos = false;
@@ -1595,14 +1591,16 @@
                 radius = baseRadius * def.radiusFactor;
             }
 
-            // Równomierny rozkład lewa / środek / prawa, żeby oboje rodzeństwa miało co ciąć
-            const laneOrder = [0, 2, 1];
-            const lane = laneOrder[laneCursor % 3];
+            // 2 wyraźne strefy: Lewa (Gracz 1: 8%–43%) i Prawa (Gracz 2: 57%–92%), aby dzieci na siebie nie wpadały!
+            const side = laneCursor % 2; // 0 = lewa, 1 = prawa
             laneCursor++;
-            const zoneMargin = Math.max(radius + 20, cw * 0.10);
-            const usableW = Math.max(120, cw - zoneMargin * 2);
-            const laneW = usableW / 3;
-            const x = zoneMargin + lane * laneW + (0.15 + Math.random() * 0.70) * laneW;
+            const leftMin = Math.max(radius + 16, cw * 0.08);
+            const leftMax = Math.max(leftMin + 40, cw * 0.43 - radius * 0.3);
+            const rightMin = Math.min(cw - radius - 56, cw * 0.57 + radius * 0.3);
+            const rightMax = Math.max(rightMin + 40, cw - Math.max(radius + 16, cw * 0.08));
+            const x = side === 0
+                ? leftMin + Math.random() * (leftMax - leftMin)
+                : rightMin + Math.random() * (rightMax - rightMin);
             const y = ch + radius + 16;
 
             // Wyliczenie prędkości pionowej pod docelową wysokość łuku (łatwy zasięg dla 4- i 6-latka przed TV)
@@ -1612,9 +1610,10 @@
             const riseH = Math.max(ch * 0.28, y - targetApexY);
             const vy = -Math.sqrt(2 * g * riseH);
 
-            // Lekkie kierowanie w stronę środka ekranu
-            const toCenter = (cw * 0.5 - x) * (0.16 + Math.random() * 0.18);
-            const vx = toCenter + (Math.random() - 0.5) * cw * 0.08;
+            // Lekkie kierowanie w obrębie własnej strefy (nie na środek!)
+            const zoneCenter = side === 0 ? cw * 0.255 : cw * 0.745;
+            const toZoneCenter = (zoneCenter - x) * (0.20 + Math.random() * 0.16);
+            const vx = toZoneCenter + (Math.random() - 0.5) * cw * 0.04;
 
             fruits.push({
                 x, y,
@@ -1624,6 +1623,7 @@
                 typeId,
                 points,
                 juice,
+                zone: side,
                 rot: Math.random() * Math.PI * 2,
                 rotSpeed: (Math.random() - 0.5) * 2.2,
                 age: 0,
@@ -1638,25 +1638,24 @@
             const minDim = Math.min(cw, ch);
             const baseRadius = Math.max(34, Math.min(92, minDim * 0.074)) * cfg.fruitScale;
             const radius = Math.min(minDim * 0.22, baseRadius * 1.95);
-            const fromLeft = Math.random() < 0.5;
-            const speed = cw * 0.085;
+            const speed = cw * 0.055;
 
             boss = {
-                x: fromLeft ? -radius * 0.6 : cw + radius * 0.6,
-                y: ch * 0.48,
-                baseY: ch * (0.44 + Math.random() * 0.12),
-                vx: fromLeft ? speed : -speed,
+                x: cw * 0.5,
+                y: ch * 0.46,
+                baseY: ch * 0.46,
+                vx: Math.random() < 0.5 ? speed : -speed,
                 radius,
                 hp: 5,
                 maxHp: 5,
                 age: 0,
-                maxLife: 11.5,
+                maxLife: 12.0,
                 rot: 0,
                 squish: 0,
                 swordHitCooldowns: [0, 0]
             };
             playGoldenSound();
-            createPopup(cw * 0.5, ch * 0.24, "🍉 WIELKI ARBUZ! CIACH RAZEM! ⚔️", "#86efac", Math.max(26, Math.min(44, minDim * 0.048)));
+            createPopup(cw * 0.5, ch * 0.24, "🍉 WIELKI ARBUZ NA ŚRODKU! ⚔️", "#86efac", Math.max(26, Math.min(44, minDim * 0.048)));
         }
 
         function spawnJuice(x, y, color, count = 16, big = false) {
@@ -2673,6 +2672,128 @@
             c.restore();
         }
 
+        function drawZoneFloor(c, m) {
+            const bandY = m.ch * 0.88;
+            const bandH = m.ch - bandY;
+            c.save();
+            // Lewa strefa (Gracz 1)
+            const lGrad = c.createLinearGradient(0, m.ch * 0.55, 0, m.ch);
+            lGrad.addColorStop(0, "rgba(0,0,0,0)");
+            lGrad.addColorStop(1, playerSwords[0].color + "2b");
+            c.fillStyle = lGrad;
+            c.fillRect(0, m.ch * 0.55, m.cw * 0.45, m.ch * 0.45);
+
+            // Prawa strefa (Gracz 2)
+            const rGrad = c.createLinearGradient(0, m.ch * 0.55, 0, m.ch);
+            rGrad.addColorStop(0, "rgba(0,0,0,0)");
+            rGrad.addColorStop(1, playerSwords[1].color + "2b");
+            c.fillStyle = rGrad;
+            c.fillRect(m.cw * 0.55, m.ch * 0.55, m.cw * 0.45, m.ch * 0.45);
+
+            // Delikatna przerywana linia rozdzielająca środek (strefa bossa)
+            c.strokeStyle = "rgba(255, 255, 255, 0.14)";
+            c.lineWidth = 2.5;
+            c.setLineDash([10, 12]);
+            c.beginPath();
+            c.moveTo(m.cw * 0.5, m.ch * 0.18);
+            c.lineTo(m.cw * 0.5, m.ch - 14);
+            c.stroke();
+            c.setLineDash([]);
+
+            // Podpisy stref na dole (dyskretne)
+            if (gameState === "PLAYING" || gameState === "COUNTDOWN") {
+                c.font = `700 ${Math.max(12, Math.min(18, Math.round(m.ch * 0.022)))}px Fredoka, Nunito, sans-serif`;
+                c.textAlign = "center";
+                c.globalAlpha = 0.5;
+                c.fillStyle = playerSwords[0].color;
+                c.fillText("GRACZ 1", m.cw * 0.24, bandY + bandH * 0.42);
+                c.fillStyle = playerSwords[1].color;
+                c.fillText("GRACZ 2", m.cw * 0.76, bandY + bandH * 0.42);
+            }
+            c.restore();
+        }
+
+        function drawAvatar(sword, c) {
+            if (!sword.pose || sword.alpha <= 0.05) return;
+            const p = sword.pose;
+            const sw = Math.max(36, p.shoulderWidth);
+            const headR = Math.max(20, Math.min(56, sw * 0.46));
+            const torsoH = sw * 1.15;
+
+            c.save();
+            c.globalAlpha = sword.alpha * 0.94;
+
+            // Ramiona prowadzące z barków do łokci i do rękojeści miecza
+            c.strokeStyle = "#1e293b";
+            c.lineWidth = Math.max(14, sw * 0.24);
+            c.lineCap = "round";
+            c.lineJoin = "round";
+            c.beginPath();
+            c.moveTo(p.ls.x, p.ls.y);
+            c.lineTo(p.le.x, p.le.y);
+            c.lineTo(sword.hiltX, sword.hiltY);
+            c.moveTo(p.rs.x, p.rs.y);
+            c.lineTo(p.re.x, p.re.y);
+            c.lineTo(sword.hiltX, sword.hiltY);
+            c.stroke();
+
+            c.strokeStyle = sword.color;
+            c.lineWidth = Math.max(8, sw * 0.14);
+            c.stroke();
+
+            // Tułów (tunika małego rycerza/ninja)
+            c.fillStyle = "#1e293b";
+            c.strokeStyle = sword.color;
+            c.lineWidth = Math.max(3, sw * 0.06);
+            c.beginPath();
+            c.roundRect(p.shoulderMid.x - sw * 0.56, p.shoulderMid.y - sw * 0.06, sw * 1.12, torsoH, sw * 0.34);
+            c.fill();
+            c.stroke();
+
+            // Pas w kolorze złotym
+            c.fillStyle = "#fbbf24";
+            c.fillRect(p.shoulderMid.x - sw * 0.54, p.shoulderMid.y + torsoH * 0.55, sw * 1.08, Math.max(6, sw * 0.11));
+
+            // Głowa z opaską ninja w kolorze miecza
+            c.translate(p.nose.x, p.nose.y);
+            c.fillStyle = "#fde68a";
+            c.strokeStyle = sword.color;
+            c.lineWidth = Math.max(3, headR * 0.12);
+            c.beginPath();
+            c.arc(0, 0, headR, 0, Math.PI * 2);
+            c.fill();
+            c.stroke();
+
+            // Opaska
+            c.fillStyle = sword.color;
+            c.beginPath();
+            c.roundRect(-headR * 1.02, -headR * 0.58, headR * 2.04, headR * 0.38, headR * 0.18);
+            c.fill();
+
+            // Oczka i uśmiech
+            const ex = headR * 0.32;
+            const ey = headR * 0.06;
+            const er = Math.max(3, headR * 0.14);
+            c.fillStyle = "#0f172a";
+            c.beginPath();
+            c.arc(-ex, ey, er, 0, Math.PI * 2);
+            c.arc(ex, ey, er, 0, Math.PI * 2);
+            c.fill();
+            c.fillStyle = "#ffffff";
+            c.beginPath();
+            c.arc(-ex - er * 0.3, ey - er * 0.3, er * 0.36, 0, Math.PI * 2);
+            c.arc(ex - er * 0.3, ey - er * 0.3, er * 0.36, 0, Math.PI * 2);
+            c.fill();
+            c.strokeStyle = "#0f172a";
+            c.lineWidth = Math.max(2, headR * 0.08);
+            c.lineCap = "round";
+            c.beginPath();
+            c.arc(0, ey + headR * 0.14, headR * 0.24, 0.15 * Math.PI, 0.85 * Math.PI);
+            c.stroke();
+
+            c.restore();
+        }
+
         // ==========================================
         // 11. GŁÓWNA PĘTLA GRY (60 FPS)
         // ==========================================
@@ -2684,35 +2805,35 @@
             const m = getVideoDrawMetrics();
             const metrics = getBladeMetrics();
 
-            // 1. Detekcja dłoni MediaPipe (tylko na nowej klatce wideo, ale wyniki są zapamiętywane!)
-            if (cameraActive && handLandmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+            // 1. Detekcja sylwetki MediaPipe PoseLandmarker (tylko na nowej klatce wideo, wyniki są zapamiętywane!)
+            if (cameraActive && poseLandmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
                 lastVideoTime = video.currentTime;
                 try {
-                    const results = handLandmarker.detectForVideo(video, now);
-                    const handInfos = [];
+                    const results = poseLandmarker.detectForVideo(video, now);
+                    const grips = [];
                     if (results && results.landmarks) {
-                        for (let i = 0; i < Math.min(4, results.landmarks.length); i++) {
-                            handInfos.push(extractHandInfo(results.landmarks[i], m));
+                        for (let i = 0; i < Math.min(2, results.landmarks.length); i++) {
+                            const g = extractPoseGrip(results.landmarks[i], m);
+                            if (g) grips.push(g);
                         }
                     }
-                    latestCameraGrips = clusterHandsIntoGrips(handInfos, m);
+                    latestCameraGrips = grips;
 
-                    const handCount = handInfos.length;
-                    const swordCount = latestCameraGrips.length;
-                    if (swordCount > 0) {
-                        trackingText.textContent = `AI (${mpDelegateUsed}) • Miecze: ${swordCount} (${handCount} dł.)`;
+                    const poseCount = grips.length;
+                    if (poseCount > 0) {
+                        trackingText.textContent = `AI Pose (${mpDelegateUsed}) • Gracze: ${poseCount}`;
                     } else {
-                        trackingText.textContent = `AI (${mpDelegateUsed}) • Złącz dłonie!`;
+                        trackingText.textContent = `AI Pose (${mpDelegateUsed}) • Stań w kadrze!`;
                     }
                 } catch (detectErr) {
-                    console.warn("Błąd detekcji klatki:", detectErr);
+                    console.warn("Błąd detekcji sylwetki:", detectErr);
                 }
             }
 
-            // 2. Aktualizacja mieczy graczy (płynne 60fps w MENU i w trakcie gry)
+            // 2. Aktualizacja mieczy i awatarów graczy (płynne 60fps w MENU i w trakcie gry)
             assignGripsToSwords(dt, nowSec, metrics);
 
-            // 3. Tło z lekkim drganiem przy bombie
+            // 3. Tło: tryb Awatary (czyste, kolorowe, wydajne) lub tryb Kamera
             ctx.save();
             if (screenShake > 0.2) {
                 const sx = (Math.random() - 0.5) * screenShake;
@@ -2724,7 +2845,8 @@
             }
 
             ctx.clearRect(-20, -20, m.cw + 40, m.ch + 40);
-            if (cameraActive && video.readyState >= 2) {
+            const showCameraBg = viewMode === "camera" && cameraActive && video.readyState >= 2;
+            if (showCameraBg) {
                 ctx.save();
                 if (mirrorMode) {
                     ctx.translate(m.cw, 0);
@@ -2733,7 +2855,6 @@
                 ctx.drawImage(video, m.dx, m.dy, m.dw, m.dh);
                 ctx.restore();
 
-                // Delikatne przyciemnienie, aby owoce i miecze pięknie kontrastowały
                 ctx.fillStyle = "rgba(11, 17, 32, 0.36)";
                 ctx.fillRect(0, 0, m.cw, m.ch);
             } else {
@@ -2744,13 +2865,13 @@
                 ctx.fillStyle = grad;
                 ctx.fillRect(0, 0, m.cw, m.ch);
 
-                // Delikatne latające gwiazdki w tle bez kamery
+                // Delikatne latające gwiazdki w tle
                 ambientTimer += dt;
-                if (ambientSparkles.length < 22) {
+                if (ambientSparkles.length < 24) {
                     ambientSparkles.push({
                         x: Math.random() * m.cw,
                         y: Math.random() * m.ch,
-                        r: 1.5 + Math.random() * 2.5,
+                        r: 1.5 + Math.random() * 2.6,
                         sp: 12 + Math.random() * 18,
                         phase: Math.random() * 6.28
                     });
@@ -2766,6 +2887,15 @@
                     ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
                     ctx.fill();
                 }
+            }
+
+            // Strefy lewa / prawa (środek wolny na bossa)
+            drawZoneFloor(ctx, m);
+
+            // Rysowanie awatarów w tle w trybie Awatary
+            if (viewMode === "avatars") {
+                drawAvatar(playerSwords[0], ctx);
+                drawAvatar(playerSwords[1], ctx);
             }
 
             // 4. Logika gry (odliczanie, pauza, spowolnienie, boss, spawnowanie, fizyka i kolizje)
@@ -2829,15 +2959,13 @@
                         boss.rot += Math.sin(boss.age * 1.6) * 0.4 * fruitDt;
                         if (boss.squish > 0) boss.squish = Math.max(0, boss.squish - dt * 4.5);
 
-                        // Delikatne odbijanie od krawędzi, póki żyje
-                        if (boss.age > 1.2) {
-                            if (boss.x < boss.radius + 20) {
-                                boss.x = boss.radius + 20;
-                                boss.vx = Math.abs(boss.vx);
-                            } else if (boss.x > m.cw - boss.radius - 20) {
-                                boss.x = m.cw - boss.radius - 20;
-                                boss.vx = -Math.abs(boss.vx);
-                            }
+                        // Delikatne dryfowanie bossa wokół środka ekranu (strefa wspólna)
+                        if (boss.x < m.cw * 0.32) {
+                            boss.x = m.cw * 0.32;
+                            boss.vx = Math.abs(boss.vx);
+                        } else if (boss.x > m.cw * 0.68) {
+                            boss.x = m.cw * 0.68;
+                            boss.vx = -Math.abs(boss.vx);
                         }
 
                         for (let si = 0; si < playerSwords.length; si++) {
@@ -2917,13 +3045,23 @@
                         f.y += f.vy * fruitDt;
                         f.rot += f.rotSpeed * fruitDt;
 
-                        // Delikatne odbicie od bocznych krawędzi
-                        if (f.x < f.radius + 10) {
-                            f.x = f.radius + 10;
-                            f.vx = Math.abs(f.vx) * 0.85;
-                        } else if (f.x > m.cw - f.radius - 10) {
-                            f.x = m.cw - f.radius - 10;
-                            f.vx = -Math.abs(f.vx) * 0.85;
+                        // Odbicie od krawędzi i od pasa środkowego (każde dziecko ma swoją stronę!)
+                        if (f.zone === 0) {
+                            if (f.x < f.radius + 10) {
+                                f.x = f.radius + 10;
+                                f.vx = Math.abs(f.vx) * 0.85;
+                            } else if (f.x > m.cw * 0.47 - f.radius * 0.3) {
+                                f.x = m.cw * 0.47 - f.radius * 0.3;
+                                f.vx = -Math.abs(f.vx) * 0.85;
+                            }
+                        } else {
+                            if (f.x < m.cw * 0.53 + f.radius * 0.3) {
+                                f.x = m.cw * 0.53 + f.radius * 0.3;
+                                f.vx = Math.abs(f.vx) * 0.85;
+                            } else if (f.x > m.cw - f.radius - 10) {
+                                f.x = m.cw - f.radius - 10;
+                                f.vx = -Math.abs(f.vx) * 0.85;
+                            }
                         }
 
                         // Kolizja z mieczem Gracza 1 lub Gracza 2
@@ -3228,6 +3366,14 @@
                 localStorage.removeItem("neonRuchDeviceId");
                 await startCamera("");
             }
+        });
+
+        btnViewMode.addEventListener("click", () => {
+            initAudio();
+            playChime(587.33, 0.1, 0.1);
+            viewMode = viewMode === "avatars" ? "camera" : "avatars";
+            localStorage.setItem("neonRuchViewMode", viewMode);
+            syncViewModeUI();
         });
 
         btnMirror.addEventListener("click", () => {
