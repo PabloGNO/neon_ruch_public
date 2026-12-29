@@ -360,6 +360,12 @@
                 </button>
             </div>
 
+            <!-- Tryb testowy (diagnostyka do nagrania wideo) -->
+            <button id="btnDebugMode" type="button" class="btn-bouncy w-full mb-3 flex items-center justify-center gap-2 rounded-2xl border border-slate-600 bg-slate-900/80 py-2 px-3 text-xs font-bold text-slate-200">
+                <span id="debugModeIcon" class="text-base leading-none">🧪</span>
+                <span id="debugModeLabel">Tryb testowy (diagnostyka): WYŁ</span>
+            </button>
+
             <!-- Liczba graczy -->
             <div class="bg-slate-800/75 border border-white/15 rounded-2xl p-3 mb-3">
                 <div class="text-[11px] uppercase tracking-wider text-cyan-200 font-extrabold mb-2">Liczba graczy</div>
@@ -405,7 +411,7 @@
         // ==========================================
         // 1. STAŁE KONFIGURACYJNE MEDIAPIPE I GRY
         // ==========================================
-        const APP_VERSION = "v2.7";
+        const APP_VERSION = "v2.8";
         const MP_BUNDLE_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
         const MP_WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
         const MP_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
@@ -563,6 +569,9 @@
         const soundIcon = document.getElementById("soundIcon");
         const soundLabel = document.getElementById("soundLabel");
         const btnFullscreen = document.getElementById("btnFullscreen");
+        const btnDebugMode = document.getElementById("btnDebugMode");
+        const debugModeIcon = document.getElementById("debugModeIcon");
+        const debugModeLabel = document.getElementById("debugModeLabel");
         const btnHudRestart = document.getElementById("btnHudRestart");
 
         const trackingDot = document.getElementById("trackingDot");
@@ -586,6 +595,12 @@
         let mirrorMode = savedMirror !== null ? savedMirror === "true" : false;
         let viewMode = localStorage.getItem("neonRuchViewMode") || "avatars"; // "avatars" | "camera"
         if (viewMode !== "avatars" && viewMode !== "camera") viewMode = "avatars";
+        let debugMode = localStorage.getItem("neonRuchDebugMode") === "true";
+        let debugFps = 0;
+        let debugFpsAccum = 0;
+        let debugFpsFrames = 0;
+        let debugAiMs = 0;
+        let debugRawPosesCount = 0;
         let soundEnabled = true;
         let cameraActive = false;
         let lastVideoTime = -1;
@@ -765,6 +780,18 @@
             btnViewMode.classList.toggle("text-cyan-100", !isAvatars);
         }
 
+        function syncDebugModeUI() {
+            debugModeLabel.textContent = debugMode
+                ? "Tryb testowy (diagnostyka): WŁ"
+                : "Tryb testowy (diagnostyka): WYŁ";
+            btnDebugMode.classList.toggle("border-lime-400/80", debugMode);
+            btnDebugMode.classList.toggle("bg-lime-950/60", debugMode);
+            btnDebugMode.classList.toggle("text-lime-200", debugMode);
+            btnDebugMode.classList.toggle("border-slate-600", !debugMode);
+            btnDebugMode.classList.toggle("bg-slate-900/80", !debugMode);
+            btnDebugMode.classList.toggle("text-slate-200", !debugMode);
+        }
+
         function syncSoundUI() {
             soundIcon.textContent = soundEnabled ? "🔊" : "🔇";
             soundLabel.textContent = soundEnabled ? "Dźwięk: WŁ" : "Dźwięk: WYŁ";
@@ -880,6 +907,7 @@
 
         syncMirrorUI();
         syncViewModeUI();
+        syncDebugModeUI();
         syncSoundUI();
         syncSettingsUI();
 
@@ -3133,12 +3161,24 @@
             const m = getVideoDrawMetrics();
             const metrics = getBladeMetrics();
 
+            // Pomiar FPS dla trybu testowego
+            debugFpsAccum += dt;
+            debugFpsFrames++;
+            if (debugFpsAccum >= 0.4) {
+                debugFps = Math.round(debugFpsFrames / debugFpsAccum);
+                debugFpsAccum = 0;
+                debugFpsFrames = 0;
+            }
+
             // 1. Detekcja sylwetki MediaPipe PoseLandmarker (tylko na nowej klatce wideo, wyniki są zapamiętywane!)
             if (cameraActive && poseLandmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
                 lastVideoTime = video.currentTime;
                 try {
+                    const t0 = performance.now();
                     const results = poseLandmarker.detectForVideo(video, now);
+                    debugAiMs = Math.round(performance.now() - t0);
                     const grips = [];
+                    debugRawPosesCount = results && results.landmarks ? results.landmarks.length : 0;
                     if (results && results.landmarks) {
                         for (let i = 0; i < Math.min(2, results.landmarks.length); i++) {
                             const g = extractPoseGrip(results.landmarks[i], m);
@@ -3518,6 +3558,95 @@
                 drawCountdownOverlay();
             }
 
+            if (debugMode) {
+                ctx.save();
+                // 1) Surowe punkty MediaPipe (czerwone kropki + linie łokieć -> nadgarstek)
+                for (let gi = 0; gi < latestCameraGrips.length; gi++) {
+                    const g = latestCameraGrips[gi];
+                    if (!g || !g.pose) continue;
+                    const gp = g.pose;
+                    ctx.strokeStyle = "rgba(248, 113, 113, 0.85)";
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(gp.ls.x, gp.ls.y);
+                    ctx.lineTo(gp.le.x, gp.le.y);
+                    ctx.lineTo(gp.lw.x, gp.lw.y);
+                    ctx.moveTo(gp.rs.x, gp.rs.y);
+                    ctx.lineTo(gp.re.x, gp.re.y);
+                    ctx.lineTo(gp.rw.x, gp.rw.y);
+                    ctx.stroke();
+
+                    ctx.fillStyle = "#ef4444";
+                    for (const pt of [gp.nose, gp.ls, gp.rs, gp.le, gp.re, gp.lw, gp.rw]) {
+                        ctx.beginPath();
+                        ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+
+                // 2) Wygładzone punkty graczy (zielone/białe kółka + pionowa linia środka barków)
+                const lines = [
+                    `TEST ${APP_VERSION} | FPS: ${debugFps} | AI: ${debugAiMs}ms (${mpDelegateUsed || "-"})`,
+                    `Widok: ${viewMode} | Gracze: ${playerCount} | RawPoses: ${debugRawPosesCount} | Lustro: ${mirrorMode ? "WŁ" : "WYŁ"}`
+                ];
+
+                playerSwords.forEach((s, idx) => {
+                    if (s.pose) {
+                        const p = s.pose;
+                        ctx.strokeStyle = s.color;
+                        ctx.lineWidth = 2;
+                        ctx.setLineDash([4, 4]);
+                        ctx.beginPath();
+                        ctx.moveTo(p.shoulderMid.x, p.shoulderMid.y - 40);
+                        ctx.lineTo(p.shoulderMid.x, p.shoulderMid.y + 80);
+                        ctx.stroke();
+                        ctx.setLineDash([]);
+
+                        ctx.fillStyle = "#ffffff";
+                        for (const pt of [p.le, p.re, p.lw, p.rw]) {
+                            ctx.beginPath();
+                            ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+
+                        const lLen = Math.round(Math.hypot(p.lw.x - p.le.x, p.lw.y - p.le.y));
+                        const rLen = Math.round(Math.hypot(p.rw.x - p.re.x, p.rw.y - p.re.y));
+                        const lDeg = Math.round((s.lAngle * 180) / Math.PI);
+                        const rDeg = Math.round((s.rAngle * 180) / Math.PI);
+                        const raw = latestCameraGrips[idx] && latestCameraGrips[idx].pose ? latestCameraGrips[idx].pose : null;
+                        const dlw = raw ? Math.round(Math.hypot(raw.lw.x - p.lw.x, raw.lw.y - p.lw.y)) : 0;
+                        const drw = raw ? Math.round(Math.hypot(raw.rw.x - p.rw.x, raw.rw.y - p.rw.y)) : 0;
+                        lines.push(`G${idx + 1}: x=${Math.round(p.shoulderMid.x)} sw=${Math.round(p.shoulderWidth)} lLen=${lLen} rLen=${rLen}`);
+                        lines.push(`    lA=${lDeg}°(Δ${dlw}px) rA=${rDeg}°(Δ${drw}px) a=${s.alpha.toFixed(2)}`);
+                    } else {
+                        lines.push(`G${idx + 1}: brak (grace=${s.graceTimer.toFixed(2)})`);
+                    }
+                });
+
+                // 3) Panel telemetrii
+                const bx = 12;
+                const by = 74;
+                const bw = Math.min(m.cw - 24, 410);
+                const lh = 17;
+                const bh = lines.length * lh + 14;
+                ctx.fillStyle = "rgba(2, 6, 23, 0.82)";
+                ctx.strokeStyle = "rgba(163, 230, 53, 0.7)";
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.roundRect(bx, by, bw, bh, 10);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.font = "bold 12px monospace";
+                ctx.textAlign = "left";
+                ctx.textBaseline = "top";
+                ctx.fillStyle = "#d9f99d";
+                lines.forEach((txt, i) => {
+                    ctx.fillText(txt, bx + 10, by + 8 + i * lh);
+                });
+                ctx.restore();
+            }
+
             // 10. Rysowanie unoszących się napisów i punktów
             for (let i = popups.length - 1; i >= 0; i--) {
                 const pop = popups[i];
@@ -3732,6 +3861,14 @@
             initAudio();
             soundEnabled = !soundEnabled;
             syncSoundUI();
+        });
+
+        btnDebugMode.addEventListener("click", () => {
+            initAudio();
+            playChime(659.25, 0.1, 0.1);
+            debugMode = !debugMode;
+            localStorage.setItem("neonRuchDebugMode", String(debugMode));
+            syncDebugModeUI();
         });
 
         btnFullscreen.addEventListener("click", () => {
