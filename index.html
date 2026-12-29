@@ -388,7 +388,7 @@
         // ==========================================
         // 1. STAŁE KONFIGURACYJNE MEDIAPIPE I GRY
         // ==========================================
-        const APP_VERSION = "v2.3";
+        const APP_VERSION = "v2.4";
         const MP_BUNDLE_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
         const MP_WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
         const MP_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
@@ -1385,18 +1385,30 @@
             };
         }
 
-        function lerpPose(prev, next, alpha) {
+        function smoothPtAdaptive(prev, next, deadzone = 3.5, slowAlpha = 0.12, fastAlpha = 0.62, fastDist = 42) {
+            const d = Math.hypot(next.x - prev.x, next.y - prev.y);
+            if (d < deadzone) return prev;
+            const t = Math.min(1, (d - deadzone) / fastDist);
+            const alpha = slowAlpha + (fastAlpha - slowAlpha) * t;
+            return { x: prev.x + (next.x - prev.x) * alpha, y: prev.y + (next.y - prev.y) * alpha };
+        }
+
+        function lerpPose(prev, next) {
             if (!prev) return next;
+            const swPrev = prev.shoulderWidth;
+            const swNext = next.shoulderWidth;
+            const swDiff = Math.abs(swNext - swPrev);
+            const swSmooth = swDiff < 2.5 ? swPrev : swPrev + (swNext - swPrev) * 0.12;
             return {
-                nose: lerpPt(prev.nose, next.nose, alpha),
-                ls: lerpPt(prev.ls, next.ls, alpha),
-                rs: lerpPt(prev.rs, next.rs, alpha),
-                le: lerpPt(prev.le, next.le, alpha),
-                re: lerpPt(prev.re, next.re, alpha),
-                lw: lerpPt(prev.lw, next.lw, alpha),
-                rw: lerpPt(prev.rw, next.rw, alpha),
-                shoulderMid: lerpPt(prev.shoulderMid, next.shoulderMid, alpha),
-                shoulderWidth: prev.shoulderWidth + (next.shoulderWidth - prev.shoulderWidth) * alpha
+                nose: smoothPtAdaptive(prev.nose, next.nose, 3.5, 0.10, 0.45, 45),
+                ls: smoothPtAdaptive(prev.ls, next.ls, 3.5, 0.10, 0.45, 45),
+                rs: smoothPtAdaptive(prev.rs, next.rs, 3.5, 0.10, 0.45, 45),
+                le: smoothPtAdaptive(prev.le, next.le, 4.0, 0.12, 0.58, 50),
+                re: smoothPtAdaptive(prev.re, next.re, 4.0, 0.12, 0.58, 50),
+                lw: smoothPtAdaptive(prev.lw, next.lw, 3.5, 0.14, 0.68, 45),
+                rw: smoothPtAdaptive(prev.rw, next.rw, 3.5, 0.14, 0.68, 45),
+                shoulderMid: smoothPtAdaptive(prev.shoulderMid, next.shoulderMid, 3.5, 0.10, 0.45, 45),
+                shoulderWidth: swSmooth
             };
         }
 
@@ -1404,6 +1416,17 @@
             let diff = target - current;
             while (diff > Math.PI) diff -= Math.PI * 2;
             while (diff < -Math.PI) diff += Math.PI * 2;
+            return current + diff * alpha;
+        }
+
+        function lerpAngleAdaptive(current, target, deadzoneRad = 0.055, slowAlpha = 0.10, fastAlpha = 0.52, fastRad = 0.70) {
+            let diff = target - current;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            const absD = Math.abs(diff);
+            if (absD < deadzoneRad) return current;
+            const t = Math.min(1, (absD - deadzoneRad) / fastRad);
+            const alpha = slowAlpha + (fastAlpha - slowAlpha) * t;
             return current + diff * alpha;
         }
 
@@ -1425,16 +1448,21 @@
                     sword.prevTipY = grip.y + Math.sin(sword.angle) * metrics.bladeLength;
                     sword.initializedPos = true;
                 } else {
-                    sword.hiltX += (grip.x - sword.hiltX) * 0.55;
-                    sword.hiltY += (grip.y - sword.hiltY) * 0.55;
+                    const hiltDist = Math.hypot(grip.x - sword.hiltX, grip.y - sword.hiltY);
+                    if (hiltDist >= 3.2) {
+                        const ht = Math.min(1, (hiltDist - 3.2) / 38);
+                        const hAlpha = 0.14 + (0.68 - 0.14) * ht;
+                        sword.hiltX += (grip.x - sword.hiltX) * hAlpha;
+                        sword.hiltY += (grip.y - sword.hiltY) * hAlpha;
+                    }
                     const targetAngle = grip.angle !== null ? grip.angle : sword.angle;
-                    sword.angle = lerpAngle(sword.angle, targetAngle, 0.32);
+                    sword.angle = lerpAngleAdaptive(sword.angle, targetAngle);
                 }
 
                 sword.active = true;
                 sword.graceTimer = 0.42;
                 sword.isClaspedTwoHands = grip.isClaspedTwoHands;
-                sword.pose = grip.pose ? lerpPose(sword.pose, grip.pose, 0.45) : null;
+                sword.pose = grip.pose ? lerpPose(sword.pose, grip.pose) : null;
                 sword.alpha = Math.min(1, sword.alpha + dt * 9);
             } else {
                 if (sword.graceTimer > 0) {
