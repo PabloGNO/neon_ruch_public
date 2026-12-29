@@ -405,7 +405,7 @@
         // ==========================================
         // 1. STAŁE KONFIGURACYJNE MEDIAPIPE I GRY
         // ==========================================
-        const APP_VERSION = "v2.6";
+        const APP_VERSION = "v2.7";
         const MP_BUNDLE_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
         const MP_WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
         const MP_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
@@ -1530,8 +1530,8 @@
                 sword.swooshCooldown = 0.24;
             }
 
-            // Aktualizuj smugę miecza
-            if (sword.active && sword.alpha > 0.15) {
+            // Aktualizuj smugę tylko w trybie mysz/dotyk (w trybie pose/obu rąk unikamy smug przy przeskoku)
+            if (!sword.pose && sword.active && sword.alpha > 0.15) {
                 sword.trail.push({
                     hiltX: sword.hiltX,
                     hiltY: sword.hiltY,
@@ -1540,11 +1540,21 @@
                     age: 0
                 });
                 if (sword.trail.length > 8) sword.trail.shift();
+            } else if (sword.pose && sword.trail.length > 0) {
+                sword.trail = [];
             }
             for (let i = sword.trail.length - 1; i >= 0; i--) {
                 sword.trail[i].age += dt;
                 if (sword.trail[i].age > 0.20) sword.trail.splice(i, 1);
             }
+        }
+
+        function gripAnchorX(g) {
+            return g.pose ? g.pose.shoulderMid.x : g.x;
+        }
+
+        function swordAnchorX(s) {
+            return s.pose ? s.pose.shoulderMid.x : s.hiltX;
         }
 
         function assignGripsToSwords(dt, nowSec, metrics) {
@@ -1559,36 +1569,20 @@
                     assigned[0] = grips[0];
                 }
             } else if (grips.length === 2) {
-                const s0Ready = playerSwords[0].active || playerSwords[0].graceTimer > 0;
-                const s1Ready = playerSwords[1].active || playerSwords[1].graceTimer > 0;
-                if (s0Ready && s1Ready && playerSwords[0].initializedPos && playerSwords[1].initializedPos) {
-                    const keepCost = Math.hypot(grips[0].x - playerSwords[0].hiltX, grips[0].y - playerSwords[0].hiltY) +
-                                     Math.hypot(grips[1].x - playerSwords[1].hiltX, grips[1].y - playerSwords[1].hiltY);
-                    const swapCost = Math.hypot(grips[1].x - playerSwords[0].hiltX, grips[1].y - playerSwords[0].hiltY) +
-                                     Math.hypot(grips[0].x - playerSwords[1].hiltX, grips[0].y - playerSwords[1].hiltY);
-                    if (keepCost <= swapCost) {
-                        assigned = [grips[0], grips[1]];
-                    } else {
-                        assigned = [grips[1], grips[0]];
-                    }
-                } else {
-                    const sorted = [...grips].sort((a, b) => a.x - b.x);
-                    assigned = [sorted[0], sorted[1]];
-                }
+                // Dopasowanie po środku tułowia (barki), NIE po nadgarstkach — zero zamiany przy machaniu!
+                const sorted = [...grips].sort((a, b) => gripAnchorX(a) - gripAnchorX(b));
+                assigned = [sorted[0], sorted[1]];
             } else if (grips.length === 1) {
                 const g = grips[0];
+                const gx = gripAnchorX(g);
                 const s0Active = playerSwords[0].active || playerSwords[0].graceTimer > 0;
                 const s1Active = playerSwords[1].active || playerSwords[1].graceTimer > 0;
-                if (s0Active && !s1Active) {
-                    assigned[0] = g;
-                } else if (s1Active && !s0Active) {
-                    assigned[1] = g;
-                } else if (s0Active && s1Active && playerSwords[0].initializedPos && playerSwords[1].initializedPos) {
-                    const d0 = Math.hypot(g.x - playerSwords[0].hiltX, g.y - playerSwords[0].hiltY);
-                    const d1 = Math.hypot(g.x - playerSwords[1].hiltX, g.y - playerSwords[1].hiltY);
+                if (s0Active && s1Active && playerSwords[0].initializedPos && playerSwords[1].initializedPos) {
+                    const d0 = Math.abs(gx - swordAnchorX(playerSwords[0]));
+                    const d1 = Math.abs(gx - swordAnchorX(playerSwords[1]));
                     assigned[d0 <= d1 ? 0 : 1] = g;
                 } else {
-                    assigned[g.x < canvas.width * 0.5 ? 0 : 1] = g;
+                    assigned[gx < canvas.width * 0.5 ? 0 : 1] = g;
                 }
             }
 
