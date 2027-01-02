@@ -73,15 +73,63 @@
             width: 100%;
             height: 100%;
         }
+
+        /* Układ 45% / 45% dla panelu administratora (pion: góra/dół, poziom TV: lewo/prawo) */
+        #adminSplitPreview {
+            display: none;
+        }
+        #settingsModal.admin-split-active {
+            padding: 2vh 2vw;
+            gap: 2vh;
+        }
+        @media (orientation: portrait) {
+            #settingsModal.admin-split-active {
+                flex-direction: column;
+                justify-content: space-between;
+                align-items: stretch;
+            }
+            #settingsModal.admin-split-active > #settingsModalCard {
+                width: 100%;
+                max-width: none;
+                height: 45vh;
+                max-height: 45vh;
+            }
+            #settingsModal.admin-split-active > #adminSplitPreview {
+                display: flex;
+                width: 100%;
+                height: 45vh;
+                max-height: 45vh;
+            }
+        }
+        @media (orientation: landscape) {
+            #settingsModal.admin-split-active {
+                flex-direction: row;
+                justify-content: space-between;
+                align-items: stretch;
+                gap: 2vw;
+            }
+            #settingsModal.admin-split-active > #settingsModalCard {
+                width: 45vw;
+                max-width: 45vw;
+                height: 92vh;
+                max-height: 92vh;
+            }
+            #settingsModal.admin-split-active > #adminSplitPreview {
+                display: flex;
+                width: 45vw;
+                height: 92vh;
+                max-height: 92vh;
+            }
+        }
     </style>
 </head>
 <body class="fixed inset-0 w-screen h-screen overflow-hidden bg-slate-950">
 
-    <!-- Ukryty element wideo dla kamery -->
-    <video id="webcam" class="hidden" autoplay playsinline muted></video>
+    <!-- Ukryty (lub aktywny w trybie natywnym) element wideo dla kamery -->
+    <video id="webcam" class="hidden fixed inset-0 w-full h-full object-cover z-0 pointer-events-none" autoplay playsinline muted></video>
 
     <!-- Główny obszar gry (Canvas) -->
-    <canvas id="gameCanvas" class="fixed inset-0 w-full h-full z-0"></canvas>
+    <canvas id="gameCanvas" class="fixed inset-0 w-full h-full z-10"></canvas>
 
     <!-- Górny pasek HUD (odchudzony pod TV 55") -->
     <header class="fixed top-0 left-0 right-0 z-20 p-2 sm:p-3 pointer-events-none flex items-start justify-between gap-2">
@@ -315,7 +363,7 @@
 
     <!-- Panel Ustawień / Pauzy (otwierany jednym przyciskiem ⚙️) -->
     <div id="settingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm">
-        <div class="w-full max-w-md bg-slate-900/95 border-2 border-cyan-300/50 rounded-3xl p-5 card-glow">
+        <div id="settingsModalCard" class="w-full max-w-md max-h-[90vh] overflow-y-auto bg-slate-900/95 border-2 border-cyan-300/50 rounded-3xl p-5 card-glow">
             <div class="flex items-center justify-between mb-4">
                 <div class="flex items-center gap-2">
                     <span class="text-2xl">⚙️</span>
@@ -366,6 +414,83 @@
                 <span id="debugModeLabel">Tryb testowy (diagnostyka): WYŁ</span>
             </button>
 
+            <!-- Panel Administratora: parametry jakości kamery (widoczny przy włączonym trybie testowym) -->
+            <div id="adminCameraPanel" class="hidden bg-lime-950/35 border border-lime-400/45 rounded-2xl p-3 mb-3 space-y-2.5 text-left">
+                <div class="flex items-center justify-between">
+                    <div class="text-[11px] uppercase tracking-wider text-lime-200 font-extrabold">🛠️ Admin: Parametry kamery</div>
+                    <span id="adminCamLiveStatus" class="text-[10px] font-mono text-lime-300">--</span>
+                </div>
+
+                <!-- Żądana rozdzielczość -->
+                <div>
+                    <div class="flex items-center justify-between text-[11px] font-bold text-slate-200 mb-1">
+                        <span>Rozdzielczość (getUserMedia)</span>
+                        <span id="adminCamResVal" class="font-mono text-cyan-300">1280×720</span>
+                    </div>
+                    <select id="adminCamRes" class="w-full bg-slate-900 border border-lime-400/40 text-slate-100 rounded-xl px-2.5 py-1.5 text-xs font-bold outline-none focus:border-lime-300">
+                        <option value="auto">Auto (domyślna przeglądarki, bez limitu)</option>
+                        <option value="640x480">640×480 (SD)</option>
+                        <option value="1280x720">1280×720 (HD — domyślne)</option>
+                        <option value="1920x1080">1920×1080 (Full HD)</option>
+                        <option value="3840x2160">3840×2160 (4K / maks.)</option>
+                    </select>
+                </div>
+
+                <!-- FPS kamery -->
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <div class="text-[11px] font-bold text-slate-200 mb-1">FPS kamery</div>
+                        <select id="adminCamFps" class="w-full bg-slate-900 border border-lime-400/40 text-slate-100 rounded-xl px-2 py-1.5 text-xs font-bold outline-none focus:border-lime-300">
+                            <option value="auto">Auto</option>
+                            <option value="30">30 fps</option>
+                            <option value="60">60 fps</option>
+                        </select>
+                    </div>
+                    <div>
+                        <div class="text-[11px] font-bold text-slate-200 mb-1">Tryb podglądu</div>
+                        <select id="adminCamRenderMode" class="w-full bg-slate-900 border border-lime-400/40 text-slate-100 rounded-xl px-2 py-1.5 text-xs font-bold outline-none focus:border-lime-300">
+                            <option value="canvas">Canvas (drawImage)</option>
+                            <option value="video">Natywny &lt;video&gt;</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- DPR i Zoom -->
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <div class="text-[11px] font-bold text-slate-200 mb-1">Ostrość Canvas (DPR)</div>
+                        <select id="adminCamDpr" class="w-full bg-slate-900 border border-lime-400/40 text-slate-100 rounded-xl px-2 py-1.5 text-xs font-bold outline-none focus:border-lime-300">
+                            <option value="1">1× (CSS px)</option>
+                            <option value="device">Natywny DPR</option>
+                        </select>
+                    </div>
+                    <div>
+                        <div class="text-[11px] font-bold text-slate-200 mb-1">Wymuś min. zoom</div>
+                        <select id="adminCamMinZoom" class="w-full bg-slate-900 border border-lime-400/40 text-slate-100 rounded-xl px-2 py-1.5 text-xs font-bold outline-none focus:border-lime-300">
+                            <option value="true">WŁ (caps.zoom.min)</option>
+                            <option value="false">WYŁ (domyślny)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Przyciemnienie tła kamery -->
+                <div>
+                    <div class="flex items-center justify-between text-[11px] font-bold text-slate-200 mb-1">
+                        <span>Przyciemnienie tła kamery</span>
+                        <span id="adminCamDimVal" class="font-mono text-amber-300">36%</span>
+                    </div>
+                    <input id="adminCamDim" type="range" min="0" max="60" step="2" value="36" class="w-full accent-lime-400 cursor-pointer">
+                </div>
+
+                <!-- Podgląd realnych parametrów strumienia -->
+                <div id="adminCamStatsBox" class="bg-slate-950/80 border border-lime-400/25 rounded-xl p-2 font-mono text-[10px] leading-relaxed text-slate-200 whitespace-pre-wrap">Brak danych ze strumienia.</div>
+
+                <!-- Przycisk restartu kamery -->
+                <button id="btnAdminApplyCam" type="button" class="btn-bouncy w-full py-2 rounded-xl bg-lime-500/25 hover:bg-lime-500/35 border border-lime-300/70 text-lime-100 font-extrabold text-xs">
+                    🔄 Zastosuj i uruchom ponownie kamerę
+                </button>
+            </div>
+
             <!-- Liczba graczy -->
             <div class="bg-slate-800/75 border border-white/15 rounded-2xl p-3 mb-3">
                 <div class="text-[11px] uppercase tracking-wider text-cyan-200 font-extrabold mb-2">Liczba graczy</div>
@@ -402,6 +527,19 @@
 
             <div class="text-center text-[11px] font-bold text-slate-400 pt-2 border-t border-white/10">
                 Owocowy Miecz <span class="js-version text-cyan-300">v2.5</span> • Tryb TV 55"
+            </div>
+        </div>
+
+        <!-- Podgląd kamery na żywo w trybie Administratora (45% ekranu: dół w pionie / prawa strona na TV w poziomie) -->
+        <div id="adminSplitPreview" class="relative flex-col bg-slate-950/95 border-2 border-lime-400/60 rounded-3xl overflow-hidden card-glow">
+            <video id="adminPreviewVideo" class="w-full h-full object-cover" autoplay playsinline muted></video>
+            <div class="absolute top-2 left-2 right-2 flex items-center justify-between gap-2 pointer-events-none">
+                <span class="px-2.5 py-1 rounded-full bg-slate-950/80 border border-lime-400/50 text-lime-200 text-[11px] font-extrabold">
+                    📷 Podgląd kamery na żywo
+                </span>
+                <span id="adminPreviewBadge" class="px-2.5 py-1 rounded-full bg-slate-950/80 border border-cyan-400/50 text-cyan-200 text-[11px] font-mono font-bold">
+                    --
+                </span>
             </div>
         </div>
     </div>
@@ -572,6 +710,20 @@
         const btnDebugMode = document.getElementById("btnDebugMode");
         const debugModeIcon = document.getElementById("debugModeIcon");
         const debugModeLabel = document.getElementById("debugModeLabel");
+        const adminCameraPanel = document.getElementById("adminCameraPanel");
+        const adminCamLiveStatus = document.getElementById("adminCamLiveStatus");
+        const adminCamRes = document.getElementById("adminCamRes");
+        const adminCamResVal = document.getElementById("adminCamResVal");
+        const adminCamFps = document.getElementById("adminCamFps");
+        const adminCamRenderMode = document.getElementById("adminCamRenderMode");
+        const adminCamDpr = document.getElementById("adminCamDpr");
+        const adminCamMinZoom = document.getElementById("adminCamMinZoom");
+        const adminCamDim = document.getElementById("adminCamDim");
+        const adminCamDimVal = document.getElementById("adminCamDimVal");
+        const adminCamStatsBox = document.getElementById("adminCamStatsBox");
+        const btnAdminApplyCam = document.getElementById("btnAdminApplyCam");
+        const adminPreviewVideo = document.getElementById("adminPreviewVideo");
+        const adminPreviewBadge = document.getElementById("adminPreviewBadge");
         const btnHudRestart = document.getElementById("btnHudRestart");
 
         const trackingDot = document.getElementById("trackingDot");
@@ -596,6 +748,16 @@
         let viewMode = localStorage.getItem("neonRuchViewMode") || "avatars"; // "avatars" | "camera"
         if (viewMode !== "avatars" && viewMode !== "camera") viewMode = "avatars";
         let debugMode = localStorage.getItem("neonRuchDebugMode") === "true";
+        let camRes = localStorage.getItem("neonRuchCamRes") || "1280x720";
+        let camFps = localStorage.getItem("neonRuchCamFps") || "30";
+        let camRenderMode = localStorage.getItem("neonRuchCamRenderMode") || "canvas";
+        let camDpr = localStorage.getItem("neonRuchCamDpr") || "1";
+        const savedCamMinZoom = localStorage.getItem("neonRuchCamMinZoom");
+        let camMinZoom = savedCamMinZoom !== null ? savedCamMinZoom === "true" : true;
+        const savedCamDim = parseInt(localStorage.getItem("neonRuchCamDim") || "36", 10);
+        let camDim = Number.isFinite(savedCamDim) ? Math.max(0, Math.min(60, savedCamDim)) : 36;
+        let lastCamSettings = {};
+        let lastCamCaps = {};
         let debugFps = 0;
         let debugFpsAccum = 0;
         let debugFpsFrames = 0;
@@ -738,11 +900,20 @@
         // ==========================================
         // 4. RESPONSYWNY CANVAS I UI USTAWIEŃ
         // ==========================================
+        function getCanvasDpr() {
+            return camDpr === "device" ? Math.max(1, Math.min(3, window.devicePixelRatio || 1)) : 1;
+        }
+
         function resizeCanvas() {
-            canvas.width = window.innerWidth;
-            canvas.height = window.innerHeight;
-            overlayCanvas.width = window.innerWidth;
-            overlayCanvas.height = window.innerHeight;
+            const dpr = getCanvasDpr();
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            canvas.width = Math.round(w * dpr);
+            canvas.height = Math.round(h * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            overlayCanvas.width = Math.round(w * dpr);
+            overlayCanvas.height = Math.round(h * dpr);
+            overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         }
         window.addEventListener("resize", resizeCanvas);
         resizeCanvas();
@@ -780,6 +951,62 @@
             btnViewMode.classList.toggle("text-cyan-100", !isAvatars);
         }
 
+        function applyVideoElementVisibility() {
+            const useNativeVideo = viewMode === "camera" && camRenderMode === "video" && cameraActive;
+            video.classList.toggle("hidden", !useNativeVideo);
+            video.style.transform = useNativeVideo && mirrorMode ? "scaleX(-1)" : "";
+        }
+
+        function updateAdminCamStats() {
+            if (!adminCamStatsBox) return;
+            const vw = video.videoWidth || 0;
+            const vh = video.videoHeight || 0;
+            const sw = lastCamSettings.width || "-";
+            const sh = lastCamSettings.height || "-";
+            const sfps = lastCamSettings.frameRate ? Math.round(lastCamSettings.frameRate) : "-";
+            const szoom = typeof lastCamSettings.zoom === "number" ? lastCamSettings.zoom.toFixed(2) : "-";
+            const zoomRange = lastCamCaps && lastCamCaps.zoom
+                ? `${lastCamCaps.zoom.min}–${lastCamCaps.zoom.max}`
+                : "-";
+            const sface = lastCamSettings.facingMode || "-";
+            const dpr = getCanvasDpr();
+            const sysDpr = (window.devicePixelRatio || 1).toFixed(2);
+            if (adminCamLiveStatus) {
+                adminCamLiveStatus.textContent = vw && vh ? `${vw}×${vh}` : "brak wideo";
+            }
+            if (adminPreviewBadge) {
+                adminPreviewBadge.textContent = vw && vh ? `${vw}×${vh} @ ${sfps}fps` : "brak wideo";
+            }
+            adminCamStatsBox.textContent =
+                `Strumień video: ${vw}×${vh}\n` +
+                `track.settings: ${sw}×${sh} @ ${sfps}fps | facing: ${sface}\n` +
+                `Zoom: ${szoom} (zakres: ${zoomRange})\n` +
+                `Canvas: ${canvas.width}×${canvas.height}px (aktywny DPR: ${dpr} / ekran: ${sysDpr})\n` +
+                `Podgląd: ${camRenderMode === "video" ? "natywny <video>" : "canvas drawImage"} | Przyciem.: ${camDim}%`;
+        }
+
+        function syncAdminCameraUI() {
+            if (settingsModal) settingsModal.classList.toggle("admin-split-active", debugMode);
+            if (adminCameraPanel) adminCameraPanel.classList.toggle("hidden", !debugMode);
+            if (adminPreviewVideo) {
+                if (debugMode && video.srcObject && adminPreviewVideo.srcObject !== video.srcObject) {
+                    adminPreviewVideo.srcObject = video.srcObject;
+                    adminPreviewVideo.play().catch(() => {});
+                }
+                adminPreviewVideo.style.transform = mirrorMode ? "scaleX(-1)" : "";
+            }
+            if (adminCamRes) adminCamRes.value = camRes;
+            if (adminCamResVal) adminCamResVal.textContent = camRes === "auto" ? "Auto" : camRes.replace("x", "×");
+            if (adminCamFps) adminCamFps.value = camFps;
+            if (adminCamRenderMode) adminCamRenderMode.value = camRenderMode;
+            if (adminCamDpr) adminCamDpr.value = camDpr;
+            if (adminCamMinZoom) adminCamMinZoom.value = String(camMinZoom);
+            if (adminCamDim) adminCamDim.value = String(camDim);
+            if (adminCamDimVal) adminCamDimVal.textContent = `${camDim}%`;
+            applyVideoElementVisibility();
+            updateAdminCamStats();
+        }
+
         function syncDebugModeUI() {
             debugModeLabel.textContent = debugMode
                 ? "Tryb testowy (diagnostyka): WŁ"
@@ -790,6 +1017,7 @@
             btnDebugMode.classList.toggle("border-slate-600", !debugMode);
             btnDebugMode.classList.toggle("bg-slate-900/80", !debugMode);
             btnDebugMode.classList.toggle("text-slate-200", !debugMode);
+            syncAdminCameraUI();
         }
 
         function syncSoundUI() {
@@ -1190,11 +1418,20 @@
                 return;
             }
 
-            const baseVideoConstraints = {
-                width: { ideal: 1280 },
-                height: { ideal: 720 },
-                frameRate: { ideal: 30 }
-            };
+            const baseVideoConstraints = {};
+            if (camRes !== "auto") {
+                const parts = camRes.split("x").map(Number);
+                if (parts.length === 2 && parts[0] > 0 && parts[1] > 0) {
+                    baseVideoConstraints.width = { ideal: parts[0] };
+                    baseVideoConstraints.height = { ideal: parts[1] };
+                }
+            }
+            if (camFps !== "auto") {
+                const fpsNum = Number(camFps);
+                if (fpsNum > 0) {
+                    baseVideoConstraints.frameRate = { ideal: fpsNum };
+                }
+            }
 
             let stream = null;
             let lastCamErr = null;
@@ -1244,11 +1481,16 @@
             try {
                 video.srcObject = stream;
                 await video.play();
+                if (adminPreviewVideo) {
+                    adminPreviewVideo.srcObject = stream;
+                    adminPreviewVideo.play().catch(() => {});
+                }
 
                 const track = stream.getVideoTracks()[0];
                 let activeDeviceId = "";
                 if (track) {
                     const settings = track.getSettings ? track.getSettings() : {};
+                    lastCamSettings = settings;
                     activeDeviceId = settings.deviceId || "";
                     if (activeDeviceId) {
                         selectedDeviceId = activeDeviceId;
@@ -1257,19 +1499,24 @@
 
                     if (typeof track.getCapabilities === "function") {
                         const caps = track.getCapabilities();
-                        if (caps && caps.zoom && typeof caps.zoom.min === "number") {
+                        lastCamCaps = caps || {};
+                        if (camMinZoom && caps && caps.zoom && typeof caps.zoom.min === "number") {
                             try {
                                 await track.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] });
+                                if (track.getSettings) lastCamSettings = track.getSettings();
                             } catch (zoomErr) {
                                 console.warn("Nie udało się ustawić minimalnego zoomu:", zoomErr);
                             }
                         }
+                    } else {
+                        lastCamCaps = {};
                     }
                 }
 
                 await populateCameraList(activeDeviceId);
 
                 cameraActive = true;
+                syncAdminCameraUI();
                 errorBox.classList.add("hidden");
                 loadingStatus.classList.add("hidden");
                 btnStart.disabled = false;
@@ -3215,16 +3462,20 @@
             ctx.clearRect(-20, -20, m.cw + 40, m.ch + 40);
             const showCameraBg = viewMode === "camera" && cameraActive && video.readyState >= 2;
             if (showCameraBg) {
-                ctx.save();
-                if (mirrorMode) {
-                    ctx.translate(m.cw, 0);
-                    ctx.scale(-1, 1);
+                if (camRenderMode !== "video") {
+                    ctx.save();
+                    if (mirrorMode) {
+                        ctx.translate(m.cw, 0);
+                        ctx.scale(-1, 1);
+                    }
+                    ctx.drawImage(video, m.dx, m.dy, m.dw, m.dh);
+                    ctx.restore();
                 }
-                ctx.drawImage(video, m.dx, m.dy, m.dw, m.dh);
-                ctx.restore();
 
-                ctx.fillStyle = "rgba(11, 17, 32, 0.36)";
-                ctx.fillRect(0, 0, m.cw, m.ch);
+                if (camDim > 0) {
+                    ctx.fillStyle = `rgba(11, 17, 32, ${(camDim / 100).toFixed(2)})`;
+                    ctx.fillRect(0, 0, m.cw, m.ch);
+                }
             } else {
                 const grad = ctx.createLinearGradient(0, 0, 0, m.ch);
                 grad.addColorStop(0, "#1e1b4b");
@@ -3849,12 +4100,15 @@
             viewMode = viewMode === "avatars" ? "camera" : "avatars";
             localStorage.setItem("neonRuchViewMode", viewMode);
             syncViewModeUI();
+            applyVideoElementVisibility();
+            updateAdminCamStats();
         });
 
         btnMirror.addEventListener("click", () => {
             mirrorMode = !mirrorMode;
             localStorage.setItem("neonRuchMirror", String(mirrorMode));
             syncMirrorUI();
+            applyVideoElementVisibility();
         });
 
         btnSound.addEventListener("click", () => {
@@ -3869,6 +4123,54 @@
             debugMode = !debugMode;
             localStorage.setItem("neonRuchDebugMode", String(debugMode));
             syncDebugModeUI();
+        });
+
+        adminCamRes?.addEventListener("change", async () => {
+            camRes = adminCamRes.value;
+            localStorage.setItem("neonRuchCamRes", camRes);
+            syncAdminCameraUI();
+            if (cameraActive) await startCamera(selectedDeviceId);
+        });
+
+        adminCamFps?.addEventListener("change", async () => {
+            camFps = adminCamFps.value;
+            localStorage.setItem("neonRuchCamFps", camFps);
+            syncAdminCameraUI();
+            if (cameraActive) await startCamera(selectedDeviceId);
+        });
+
+        adminCamRenderMode?.addEventListener("change", () => {
+            camRenderMode = adminCamRenderMode.value;
+            localStorage.setItem("neonRuchCamRenderMode", camRenderMode);
+            syncAdminCameraUI();
+        });
+
+        adminCamDpr?.addEventListener("change", () => {
+            camDpr = adminCamDpr.value;
+            localStorage.setItem("neonRuchCamDpr", camDpr);
+            resizeCanvas();
+            syncAdminCameraUI();
+        });
+
+        adminCamMinZoom?.addEventListener("change", async () => {
+            camMinZoom = adminCamMinZoom.value === "true";
+            localStorage.setItem("neonRuchCamMinZoom", String(camMinZoom));
+            syncAdminCameraUI();
+            if (cameraActive) await startCamera(selectedDeviceId);
+        });
+
+        adminCamDim?.addEventListener("input", () => {
+            camDim = parseInt(adminCamDim.value, 10) || 0;
+            localStorage.setItem("neonRuchCamDim", String(camDim));
+            if (adminCamDimVal) adminCamDimVal.textContent = `${camDim}%`;
+            updateAdminCamStats();
+        });
+
+        btnAdminApplyCam?.addEventListener("click", async () => {
+            initAudio();
+            playChime(523.25, 0.08, 0.08);
+            resizeCanvas();
+            await startCamera(selectedDeviceId);
         });
 
         btnFullscreen.addEventListener("click", () => {
